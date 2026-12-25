@@ -29,9 +29,10 @@ Open a page, turn the knob, pick an album. No app, no account, no cloud: the ser
 - **Volume knob** that only reacts to turning, so a stray tap never makes it loud
 - **Browse** USB sticks, media servers and net radio folder by folder
 - **Queue, recently played and favourites**
+- **Your own music:** upload files or paste a link to an audio file or radio stream, and the server streams it to the receiver
 - **Radio:** FM and DAB, station search and stored stations
 - **Sources, sleep timer, speaker pairs A/B, shuffle and repeat**
-- **MCP server** with 22 tools for AI assistants
+- **MCP server** with 25 tools for AI assistants
 - **Light and dark,** modelled on the silver and black versions of the hardware, for desktop and phone
 
 > [!NOTE]
@@ -79,7 +80,8 @@ Options: `--port 8080`, `--no-open` (don't open the browser), `--help`.
 For a home server or Raspberry Pi that is always on:
 
 ```sh
-docker run -d --name yamaha-remote --network host --restart unless-stopped ghcr.io/ludoo0/yamaha-remote:latest
+docker run -d --name yamaha-remote --network host --restart unless-stopped \
+  -v yamaha-remote-music:/data ghcr.io/ludoo0/yamaha-remote:latest
 ```
 
 Then open `http://<your-machine>:4320`. There is also a [docker-compose.yml](docker-compose.yml).
@@ -104,6 +106,9 @@ Everything is optional. Set these as environment variables, or copy `.env.exampl
 | --- | --- | --- |
 | `PORT` | `4320` | Port of the web interface and MCP server |
 | `YAMAHA_HOST` | *(discovery)* | Fixed receiver address(es), comma-separated. Turns discovery off. |
+| `DATA_DIR` | see below | Folder for uploaded music |
+| `MEDIA_MAX_GB` | `10` | Space for uploaded music |
+| `PUBLIC_URL` | *(detected)* | Address at which the receiver reaches this server, e.g. `http://192.0.2.10:4320` |
 | `ALLOWED_HOSTS` | | Your own domain name(s), comma-separated, if you use a reverse proxy |
 
 <details>
@@ -115,6 +120,21 @@ Everything is optional. Set these as environment variables, or copy `.env.exampl
 - As a last resort, set `YAMAHA_HOST` to the address shown in the receiver's network settings.
 
 </details>
+
+## Your own music
+
+Open the tab *Eigene Musik*, drop in files or paste a link, and click a title. The titles after it follow automatically. The receiver fetches the sound from this server, so the server has to keep running while it plays.
+
+| | |
+| --- | --- |
+| **Formats** | MP3, FLAC, M4A, AAC, WAV, AIFF, DSF, DFF, WMA, as far as your model supports them. Not OGG or Opus. |
+| **Links** | Direct links to audio files and radio streams, also `.m3u` and `.pls`. Not HLS (`.m3u8`) and not web pages such as YouTube or Spotify. |
+| **Limits** | 1 GB per file, 10 GB in total (`MEDIA_MAX_GB`) |
+| **Stored in** | Docker: `/data`. Windows: `%LOCALAPPDATA%\yamaha-remote`. macOS: `~/Library/Application Support/yamaha-remote`. Linux: `~/.local/share/yamaha-remote`. From source: `data/`. |
+
+Everyone on your network can play, add and delete this music. Only upload what you are allowed to use.
+
+If a title doesn't start, a firewall is usually blocking the receiver from reaching port 4320 on this machine.
 
 ## Use it from an AI assistant (MCP)
 
@@ -132,6 +152,7 @@ Then ask for things like *"play something from the USB stick, but quietly"*.
 | Sound | `yamaha_set_volume` `yamaha_set_mute` |
 | Playback | `yamaha_playback` `yamaha_set_play_mode` `yamaha_get_queue` `yamaha_play_queue_item` |
 | Music | `yamaha_browse` `yamaha_open_item` `yamaha_browse_back` `yamaha_list_recent` `yamaha_play_recent` `yamaha_list_presets` `yamaha_play_preset` |
+| Own music | `yamaha_list_media` `yamaha_play_media` `yamaha_add_link` |
 | Radio | `yamaha_tune_fm` `yamaha_list_radio_presets` `yamaha_play_radio_preset` |
 
 Two safeguards: one call can raise the volume by at most 15 of 161 steps, and with several receivers the assistant has to say which one it means.
@@ -171,6 +192,7 @@ Source: Yamaha's [MusicCast Products Compatibility](https://fi.yamaha.com/en/dow
 There is **no login**. Like the receiver itself, everyone on your home network can control it.
 
 - **Don't expose it to the internet** without your own authentication in front of it.
+- The server opens links people add. It refuses addresses on its own machine, but allows your home network, so a NAS works.
 - Requests from other websites are rejected, and unknown host names are blocked to prevent DNS rebinding.
 
 See [SECURITY.md](SECURITY.md) for reporting a vulnerability.
@@ -195,6 +217,8 @@ AI assistant ──MCP────┘
 | --- | --- |
 | `server/devices.ts` | Discovery (SSDP) and choosing a receiver |
 | `server/yamaha.ts` | Client for the Yamaha Extended Control API |
+| `server/media.ts` | Uploaded files and links |
+| `server/renderer.ts` | Playing them on the receiver (DLNA) |
 | `server/mcp.ts` | MCP tools |
 | `server/app.ts` | HTTP server, live status, access checks |
 | `server/standalone.ts` | Start of the downloadable executable |

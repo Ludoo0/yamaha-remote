@@ -4,6 +4,8 @@ import type { Server } from 'bun';
 import { Command, run } from './commands.ts';
 import { registry, withDevice, YamahaError } from './devices.ts';
 import { mcp } from './mcp.ts';
+import { addFile, listMedia, MAX_FILE_BYTES, serveMedia } from './media.ts';
+import { setMediaPort } from './renderer.ts';
 import { VERSION } from './version.ts';
 import * as yamaha from './yamaha.ts';
 
@@ -78,6 +80,12 @@ async function api(req: Request, url: URL, server: Server<undefined>): Promise<R
     if (route === 'GET /api/devices') {
       return Response.json((await registry.list()).map(({ id, model, room }) => ({ id, model, room })));
     }
+    if (route === 'GET /api/media') return Response.json((await listMedia()).map(({ id, title, type }) => ({ id, title, type })));
+    if (route === 'POST /api/media') {
+      server.timeout(req, 0); // große Dateien über WLAN dauern
+      const { title } = await addFile(url.searchParams.get('name') ?? '', req.body);
+      return Response.json({ title });
+    }
     return await withDevice(await registry.resolve(id), () => handle(req, url, route));
   } catch (e) {
     if (e instanceof YamahaError) return fail(e.message, 502);
@@ -126,15 +134,21 @@ export function start(port: number) {
   const server = Bun.serve({
     port,
     idleTimeout: 60,
+    maxRequestBodySize: MAX_FILE_BYTES + 1024,
     async fetch(req, server) {
       const url = new URL(req.url);
       if (url.pathname === '/health') return new Response(HEALTH);
       if (!trusted(req)) return fail('Zugriff nur aus dem Heimnetz. Eigene Domain in ALLOWED_HOSTS eintragen.', 403);
       if (url.pathname === '/mcp') return mcp.fetch(req);
+      if (url.pathname.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) {
+        server.timeout(req, 0); // bei Pause ruht die Verbindung lange
+        return serveMedia(req, url.pathname.slice('/media/'.length));
+      }
       if (url.pathname.startsWith('/api/')) return api(req, url, server);
       return asset(url.pathname);
     },
   });
+  setMediaPort(server.port!);
   console.log(`Yamaha Remote ${VERSION}: http://localhost:${server.port}  (MCP unter /mcp)`);
   void registry.refresh().catch((e) => console.error('Suche nach Receivern fehlgeschlagen:', e));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));

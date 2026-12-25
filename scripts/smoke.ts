@@ -1,4 +1,7 @@
 // Prüft eine fertige Programmdatei: bun scripts/smoke.ts <datei>
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { startMock } from '../tests/mock-receiver.ts';
 import { VERSION } from '../server/version.ts';
 
@@ -16,8 +19,9 @@ check('zeigt die richtige Version', once('--version').stdout.toString().trim() =
 check('lehnt unsinnigen Port ab', once('--port', 'abc', '--no-open').exitCode === 1);
 
 const mock = startMock();
+const data = mkdtempSync(join(tmpdir(), 'yamaha-remote-'));
 const app = Bun.spawn([file, '--port', String(PORT), '--no-open'], {
-  env: { ...process.env, YAMAHA_HOST: `localhost:${mock.server.port}` },
+  env: { ...process.env, YAMAHA_HOST: `localhost:${mock.server.port}`, DATA_DIR: data },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 try {
@@ -36,6 +40,12 @@ try {
   check('gibt keine anderen Dateien heraus', (await fetch(`${base}/..%2fpackage.json`)).status === 404);
   const devices: any = await (await fetch(`${base}/api/devices`)).json();
   check('findet den Receiver', devices[0]?.id === 'MOCK1');
+  const send = (body: object) => fetch(`${base}/api/command`, { method: 'POST', body: JSON.stringify(body) });
+  const upload = await fetch(`${base}/api/media?name=test.mp3`, { method: 'POST', body: new Uint8Array(100_000) });
+  const [song]: any = await (await fetch(`${base}/api/media`)).json();
+  check('nimmt Musik an', upload.ok && song?.title === 'test');
+  check('Receiver holt die Musik ab', (await send({ do: 'playMedia', id: song.id })).ok && mock.dlna.bytes > 50_000);
+  check('löscht Musik wieder', (await send({ do: 'removeMedia', id: song.id })).ok);
   const again = once('--port', String(PORT), '--no-open');
   check('zweiter Start erkennt das laufende Programm', again.exitCode === 0 && again.stdout.toString().includes('läuft schon'));
 } finally {
@@ -43,6 +53,7 @@ try {
   mock.server.stop(true);
 }
 await app.exited;
+rmSync(data, { recursive: true, force: true });
 
 // Fremdes Programm auf dem Port: der nächste freie wird genommen.
 const other = Bun.serve({ port: PORT, fetch: () => new Response('etwas anderes') });

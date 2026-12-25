@@ -85,6 +85,7 @@ import '../styles/app.css';
           <button role="tab" id="tab-library" aria-controls="library">Ordner</button>
           <button role="tab" id="tab-tuner" aria-controls="tuner">Radio</button>
           <button role="tab" id="tab-queue" aria-controls="queue">Warteschlange</button>
+          <button role="tab" id="tab-media" aria-controls="media">Eigene Musik</button>
           <button role="tab" id="tab-recent" aria-controls="recent">Zuletzt gespielt</button>
         </div>
       <div id="library" role="tabpanel" aria-labelledby="tab-library" hidden>
@@ -104,7 +105,7 @@ import '../styles/app.css';
             <button class="key" data-band="fm">UKW</button>
             <button class="key" data-band="dab">DAB</button>
           </div>
-          <form id="freq">
+          <form id="freq" class="inline">
             <label for="mhz">Frequenz in MHz</label>
             <input id="mhz" inputmode="decimal" autocomplete="off" placeholder="98,1" />
             <button class="key">Einstellen</button>
@@ -120,6 +121,21 @@ import '../styles/app.css';
       <div id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
         <ul id="queueList" class="rows"></ul>
         <p class="hint" id="noqueue" hidden>Die Warteschlange ist leer.</p>
+      </div>
+
+      <div id="media" role="tabpanel" aria-labelledby="tab-media" hidden>
+        <label id="drop" class="drop">
+          <input id="files" type="file" multiple accept=".mp3,.flac,.m4a,.aac,.wav,.aif,.aiff,.dsf,.dff,.wma" />
+          <span id="dropText"><b>Dateien auswählen</b> oder hierher ziehen</span>
+          <progress id="upload" max="1" value="0" aria-label="Upload" hidden></progress>
+        </label>
+        <form id="link" class="inline">
+          <label for="linkUrl">Link</label>
+          <input id="linkUrl" type="url" required autocomplete="off" placeholder="https://… .mp3 oder Radiostream" />
+          <button class="key">Hinzufügen</button>
+        </form>
+        <ul id="mediaList" class="rows"></ul>
+        <p class="hint" id="nomedia" hidden>Noch nichts da. Lade Musik hoch oder füge einen Link hinzu, dann spielt die Anlage sie ab.</p>
       </div>
 
       <div id="recent" role="tabpanel" aria-labelledby="tab-recent" hidden>

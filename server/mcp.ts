@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { registry, withDevice } from './devices.ts';
+import { addLink, listMedia } from './media.ts';
 import { VERSION } from './version.ts';
 import * as yamaha from './yamaha.ts';
 
@@ -147,6 +148,21 @@ function createServer(): McpServer {
     title: 'Play recent item', description: 'Play an entry of yamaha_list_recent. Pass number and title exactly as returned.',
     inputSchema: z.object({ number: z.int().min(1).max(40), title: z.string() }), annotations: ACT,
   }, async ({ number, title }) => { await yamaha.playRecent(number, title); return done(); });
+
+  tool('yamaha_list_media', {
+    title: 'List own music', description: 'Files uploaded to this server and saved links, in playing order.',
+    inputSchema: z.object({}), annotations: READ,
+  }, async () => json((await listMedia()).map(({ id, title, type }) => ({ id, title, type }))));
+
+  tool('yamaha_play_media', {
+    title: 'Play own music', description: 'Play an entry of yamaha_list_media by id; the entries after it follow automatically. Powers the receiver on if needed.',
+    inputSchema: z.object({ id: z.string() }), annotations: ACT,
+  }, async ({ id }) => { await yamaha.playMedia(id); return done(); });
+
+  tool('yamaha_add_link', {
+    title: 'Save a link', description: 'Save a direct link to an audio file or radio stream (MP3, AAC, FLAC ..., also .m3u or .pls). Does not play it; use yamaha_play_media with the returned id. Web pages such as YouTube do not work.',
+    inputSchema: z.object({ url: z.string().max(2000), title: z.string().max(200).optional() }), annotations: { ...ACT, openWorldHint: true },
+  }, async ({ url, title }) => { const { id, title: name } = await addLink(url, title); return json({ id, title: name }); });
 
   tool('yamaha_list_radio_presets', {
     title: 'List radio presets', description: 'Stored radio stations for FM or DAB.',

@@ -13,6 +13,11 @@ export type Device = DeviceInfo & { host: string; memo: Record<string, any>; loc
 const SSDP = { address: '239.255.255.250', port: 1900 };
 const RETRY_MS = 15_000;
 
+/** Beschreibungsadresse des DLNA-Abspielers, wie sie der Receiver bei der Suche nennt. */
+const descriptions = new Map<string, string>();
+export const rendererUrl = (host: string) =>
+  descriptions.get(host) ?? `http://${host.includes(':') ? host : `${host}:49154`}/MediaRenderer/desc.xml`;
+
 /** Fragt auf allen echten Netzwerkkarten nach Medienabspielern und sammelt deren IP-Adressen. */
 async function searchNetwork(waitMs = 2500): Promise<string[]> {
   const found = new Set<string>();
@@ -29,7 +34,11 @@ async function searchNetwork(waitMs = 2500): Promise<string[]> {
     const send = () => socket.send(query, SSDP.port, SSDP.address, () => {});
     const end = () => { try { socket.close(); } catch {} resolve(); };
     socket.on('error', end);
-    socket.on('message', (_, from) => found.add(from.address));
+    socket.on('message', (message, from) => {
+      found.add(from.address);
+      const location = message.toString().match(/^location:\s*(\S+)/im)?.[1];
+      if (location && URL.canParse(location) && new URL(location).hostname === from.address) descriptions.set(from.address, location);
+    });
     // Zweimal fragen, weil UDP-Pakete im WLAN gern verloren gehen.
     socket.bind(0, card.address, () => { send(); setTimeout(send, 500).unref(); });
     setTimeout(end, waitMs);

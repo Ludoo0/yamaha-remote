@@ -1,5 +1,6 @@
 import type { Command } from '../../server/commands.ts';
 import type { DeviceInfo } from '../../server/devices.ts';
+import type { MediaItem } from '../../server/media.ts';
 import type { Listing, Preset, State } from '../../server/yamaha.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -120,6 +121,7 @@ function render(s: State) {
     setTabs(s, moved);
     if (moved && s.can.browse) void loadList(true);
     if (s.tuner && s.tuner.band !== before?.tuner?.band) void loadStations();
+    if (tab === 'media' && before?.media !== s.media) void loadTab();
     if (!moved && before.title !== s.title && (tab === 'queue' || tab === 'recent')) void loadTab();
   }
   markPlaying();
@@ -306,7 +308,7 @@ $('more').onclick = () => loadList(false);
 
 // ---------- Reiter ----------
 
-type Tab = 'library' | 'tuner' | 'queue' | 'recent';
+type Tab = 'library' | 'tuner' | 'queue' | 'media' | 'recent';
 let tab: Tab | null = null;
 
 function setTabs(s: State, reset: boolean) {
@@ -314,9 +316,10 @@ function setTabs(s: State, reset: boolean) {
   if (s.can.browse) available.push('library');
   if (s.tuner) available.push('tuner');
   if (s.source.kind === 'netusb') available.push('queue');
-  available.push('recent');
+  available.push('media', 'recent');
   for (const b of $('tabs').children as HTMLCollectionOf<HTMLElement>) b.hidden = !available.includes(b.getAttribute('aria-controls') as Tab);
-  if (reset || !tab || !available.includes(tab)) showTab(available[0]!);
+  // Wer gerade eigene Musik startet, soll dort bleiben, obwohl die Quelle wechselt.
+  if ((reset && !(tab === 'media' && s.media)) || !tab || !available.includes(tab)) showTab(available[0]!);
 }
 
 function showTab(next: Tab) {
@@ -394,6 +397,13 @@ async function loadTab() {
       showRows('queueList', 'noqueue', q.items.map((title, index) => ({
         title, current: index === q.playingIndex, play: () => send({ do: 'queue', index, text: title }),
       })));
+    } else if (tab === 'media') {
+      const items = await request<Pick<MediaItem, 'id' | 'title' | 'type'>[]>('/api/media');
+      showRows('mediaList', 'nomedia', items.map(({ id, title, type }) => ({
+        title, note: type === 'link' ? 'Link' : '', current: id === state?.media,
+        play: () => send({ do: 'playMedia', id }),
+        remove: async () => { await send({ do: 'removeMedia', id }); await loadTab(); },
+      })));
     } else if (tab === 'recent') {
       const items = await request<Preset[]>('/api/recent');
       showRows('recentList', 'norecent', items.map(({ number, title, source }) => ({
@@ -402,6 +412,68 @@ async function loadTab() {
     }
   } catch (e) { notice((e as Error).message); }
 }
+
+// ---------- Eigene Musik ----------
+
+/** XMLHttpRequest, weil fetch keinen Upload-Fortschritt kennt. */
+const uploadFile = (file: File, progress: (share: number) => void) => new Promise<void>((resolve, reject) => {
+  const xhr = new XMLHttpRequest();
+  xhr.upload.onprogress = (e) => { if (e.lengthComputable) progress(e.loaded / e.total); };
+  xhr.onerror = () => reject(new Error(`„${file.name}“ kam nicht an. Ist der Server noch erreichbar?`));
+  xhr.onload = () => {
+    if (xhr.status === 200) return resolve();
+    let message = '';
+    try { message = JSON.parse(xhr.responseText).error; } catch {}
+    reject(new Error(message || (xhr.status === 413 ? 'Die Datei ist größer als 1 GB.' : 'Das Hochladen hat nicht geklappt.')));
+  };
+  xhr.open('POST', `/api/media?name=${encodeURIComponent(file.name)}`);
+  xhr.send(file);
+});
+
+let uploading = false;
+async function upload(files: File[]) {
+  if (uploading || !files.length) return;
+  uploading = true;
+  const bar = $<HTMLProgressElement>('upload');
+  const label = $('dropText').innerHTML;
+  const failed: string[] = [];
+  bar.hidden = false;
+  // Nach Namen sortiert, damit „01 …“, „02 …“ in der richtigen Reihenfolge landen.
+  files.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  for (const [i, file] of files.entries()) {
+    bar.value = 0;
+    text('dropText', `${file.name} (${i + 1} von ${files.length})`);
+    try { await uploadFile(file, (share) => { bar.value = share; }); } catch (e) { failed.push((e as Error).message); }
+    await loadTab();
+  }
+  if (failed.length) notice(failed.length === 1 ? failed[0]! : `${failed.length} Dateien fehlen. ${failed[0]}`);
+  bar.hidden = true;
+  $('dropText').innerHTML = label;
+  uploading = false;
+}
+$('files').onchange = () => {
+  const input = $<HTMLInputElement>('files');
+  void upload([...(input.files ?? [])]);
+  input.value = '';
+};
+$('media').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
+$('media').ondragleave = () => $('drop').classList.remove('over');
+$('media').ondrop = (e) => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  void upload([...(e.dataTransfer?.files ?? [])]);
+};
+$('link').onsubmit = async (e) => {
+  e.preventDefault();
+  const input = $<HTMLInputElement>('linkUrl');
+  const button = $('link').querySelector('button')!;
+  button.disabled = true;
+  if ((await send({ do: 'addLink', url: input.value })) !== undefined) {
+    input.value = '';
+    await loadTab();
+  }
+  button.disabled = false;
+};
 
 // ---------- Radio ----------
 

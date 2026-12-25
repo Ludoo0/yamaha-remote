@@ -1,4 +1,5 @@
 import * as z from 'zod/v4';
+import { addLink, removeMedia } from './media.ts';
 import * as yamaha from './yamaha.ts';
 
 /** Alles, was die Oberfläche auslösen darf. Unbekanntes lehnt zod ab. */
@@ -24,6 +25,9 @@ export const Command = z.discriminatedUnion('do', [
   z.object({ do: z.literal('queue'), index: z.int().min(0), text: z.string() }),
   z.object({ do: z.literal('open'), index: z.int().min(0), text: z.string() }),
   z.object({ do: z.literal('back') }),
+  z.object({ do: z.literal('playMedia'), id: z.string() }),
+  z.object({ do: z.literal('removeMedia'), id: z.string() }),
+  z.object({ do: z.literal('addLink'), url: z.string().max(2000), title: z.string().max(200).optional() }),
 ]);
 export type Command = z.infer<typeof Command>;
 
@@ -50,5 +54,8 @@ export async function run(c: Command): Promise<unknown> {
     case 'queue': return yamaha.playQueueItem(c.index, c.text);
     case 'open': return yamaha.openItem(c.index, c.text);
     case 'back': return yamaha.goBack();
+    case 'playMedia': return yamaha.playMedia(c.id);
+    case 'removeMedia': return removeMedia(c.id);
+    case 'addLink': return addLink(c.url, c.title);
   }
 }

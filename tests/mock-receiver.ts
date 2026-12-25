@@ -73,10 +73,48 @@ export function startMock(port = 0, id = 'MOCK1', room = 'Wohnzimmer', simple = 
     return 3;
   };
 
+  // DLNA: Der Mock holt die Musik wie das echte Gerät selbst beim Server ab.
+  const dlna = { uri: '', meta: '', next: '', nextMeta: '', state: 'NO_MEDIA_PRESENT', bytes: 0, type: '' };
+  const decode = (x: string) => x.replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n));
+  const encode = (x: string) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  async function playUri() {
+    const res = await fetch(dlna.uri);
+    dlna.type = `${res.status} ${res.headers.get('content-type')}`;
+    dlna.bytes = 0;
+    for await (const chunk of res.body ?? []) if ((dlna.bytes += chunk.length) > 50_000) break;
+    s.input = 'server';
+    s.playback = 'play';
+    s.track = decode(dlna.meta.match(/<dc:title>([^<]*)/)?.[1] ?? '');
+    dlna.state = 'PLAYING';
+  }
+  /** Tut so, als wäre der Titel zu Ende: Der Receiver spielt dann den angekündigten nächsten. */
+  async function finishTrack() {
+    if (!dlna.next) { dlna.state = 'STOPPED'; s.playback = 'stop'; return; }
+    Object.assign(dlna, { uri: dlna.next, meta: dlna.nextMeta, next: '', nextMeta: '' });
+    await playUri();
+  }
+  async function soap(req: Request): Promise<Response> {
+    const name = req.headers.get('soapaction')!.match(/#(\w+)/)![1]!;
+    const body = await req.text();
+    const arg = (n: string) => decode(body.match(new RegExp(`<${n}>([^<]*)`))?.[1] ?? '');
+    let out = '';
+    if (name === 'SetAVTransportURI') Object.assign(dlna, { uri: arg('CurrentURI'), meta: arg('CurrentURIMetaData'), next: '', nextMeta: '' });
+    else if (name === 'SetNextAVTransportURI') Object.assign(dlna, { next: arg('NextURI'), nextMeta: arg('NextURIMetaData') });
+    else if (name === 'Play') await playUri();
+    else if (name === 'GetMediaInfo') out = `<CurrentURI>${encode(dlna.uri)}</CurrentURI>`;
+    else if (name === 'GetTransportInfo') out = `<CurrentTransportState>${dlna.state}</CurrentTransportState>`;
+    else return new Response('<errorCode>401</errorCode>', { status: 500 });
+    return new Response(`<s:Envelope><s:Body><u:${name}Response>${out}</u:${name}Response></s:Body></s:Envelope>`);
+  }
+
   const server = Bun.serve({
     port,
     fetch(req) {
       const url = new URL(req.url);
+      if (url.pathname === '/MediaRenderer/desc.xml') {
+        return new Response('<root><service><serviceType>urn:schemas-upnp-org:service:RenderingControl:1</serviceType><controlURL>/RC</controlURL></service><service><serviceType>urn:schemas-upnp-org:service:AVTransport:1</serviceType><SCPDURL>/x</SCPDURL><controlURL>/AVTransport/ctrl</controlURL></service></root>');
+      }
+      if (url.pathname === '/AVTransport/ctrl') return soap(req);
       if (url.pathname === '/art.jpg') {
         return new Response(Bun.file(new URL('./cover.png', import.meta.url)));
       }
@@ -85,7 +123,7 @@ export function startMock(port = 0, id = 'MOCK1', room = 'Wohnzimmer', simple = 
       return Response.json(typeof r === 'number' ? { response_code: r } : { response_code: 0, ...r });
     },
   });
-  return { server, state: s, log };
+  return { server, state: s, log, dlna, finishTrack };
 }
 
 if (import.meta.main) {

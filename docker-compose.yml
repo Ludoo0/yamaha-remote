@@ -10,3 +10,9 @@ services:
       PORT: ${PORT:-4320}
       YAMAHA_HOST: ${YAMAHA_HOST:-}
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}
+      MEDIA_MAX_GB: ${MEDIA_MAX_GB:-10}
+    volumes:
+      - musik:/data
+
+volumes:
+  musik:

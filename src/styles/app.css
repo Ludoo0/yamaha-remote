@@ -133,9 +133,21 @@ progress::-moz-progress-bar { background: var(--amber); }
 .tabs [aria-selected='true'] { background: var(--key); color: var(--lamp); }
 @media (hover: hover) { .tabs button:hover { background: var(--plate-hi); } }
 .tune { display: flex; flex-wrap: wrap; gap: 12px 28px; }
-#freq { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-#freq input { width: 6.5em; min-height: 44px; padding: 0 12px; font: inherit; font-variant-numeric: tabular-nums; color: inherit; caret-color: var(--lamp); background: var(--plate-hi); border: 1px solid var(--edge); border-radius: 6px; }
-#freq input::placeholder { color: var(--ink-2); }
+form.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+form.inline input { min-height: 44px; padding: 0 12px; font: inherit; font-variant-numeric: tabular-nums; color: inherit; caret-color: var(--lamp); background: var(--plate-hi); border: 1px solid var(--edge); border-radius: 6px; }
+form.inline input::placeholder { color: var(--ink-2); }
+#freq input { width: 6.5em; }
+#link { margin-block: 14px 10px; }
+#linkUrl { flex: 1 1 200px; min-width: 0; }
+.drop { display: grid; justify-items: center; gap: 12px; padding: 22px 16px; border: 1.5px dashed var(--ink-2); border-radius: 8px; color: var(--ink-2); text-align: center; cursor: pointer; transition: background 0.15s; }
+.drop b { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.drop:focus-within { outline: 2px solid var(--lamp); outline-offset: 3px; }
+.drop.over { background: var(--key); border-color: var(--lamp); }
+.drop progress { width: min(320px, 100%); flex: none; background: var(--rule); }
+.drop progress::-webkit-progress-bar { background: var(--rule); }
+.drop progress::-webkit-progress-value { background: var(--lamp); }
+.drop progress::-moz-progress-bar { background: var(--lamp); }
 #tuner h2 { margin-top: 20px; }
 #saveStation { margin-top: 12px; }
 .rows li { display: flex; align-items: center; }
