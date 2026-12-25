@@ -1,5 +1,6 @@
 // Client für die Yamaha Extended Control API (MusicCast), getestet mit dem R-N803D.
 
+import * as renderer from './renderer.ts';
 import { currentDevice, registry, YamahaError } from './devices.ts';
 
 const CODES: Record<number, string> = {
@@ -65,6 +66,8 @@ export type State = {
   shuffle: string;
   can: { play: boolean; pause: boolean; skip: boolean; repeat: boolean; shuffle: boolean; browse: boolean };
   tuner: { band: string; freqKhz: number } | null;
+  /** ID des laufenden Titels aus der eigenen Musik */
+  media: string | null;
 };
 
 const BROWSABLE = new Set(['usb', 'server', 'net_radio']);
@@ -136,12 +139,15 @@ export async function getState(): Promise<State> {
     shuffle: 'off',
     can: { play: false, pause: false, skip: false, repeat: false, shuffle: false, browse: BROWSABLE.has(source.id) },
     tuner: null,
+    media: null,
   };
   const device = currentDevice();
   device.memo.art = null;
 
   if (source.kind === 'netusb') {
     const p = await call('netusb/getPlayInfo');
+    const media = source.id === 'server' ? renderer.playingMedia() : null;
+    state.media = media?.id ?? null;
     // Nach einem Quellenwechsel meldet der Receiver kurz noch die alte Quelle.
     if (p.input === source.id) {
       const bit = (n: number) => ((p.attribute >> n) & 1) === 1;
@@ -156,6 +162,7 @@ export async function getState(): Promise<State> {
         shuffle: p.shuffle,
       });
       state.can = { ...state.can, play: bit(0), pause: bit(2), skip: bit(3) || bit(4), repeat: bit(7), shuffle: bit(8) };
+      state.can.skip ||= !!media?.more;
       if (p.albumart_url) {
         const artUrl = new URL(p.albumart_url, `http://${device.host}`).href;
         device.memo.art = artUrl;
@@ -211,11 +218,19 @@ export async function setSource(id: string) {
   if (!sources.some((s) => s.id === id)) {
     throw new YamahaError(`Unbekannte Quelle „${id}“. Verfügbar: ${sources.map((s) => s.id).join(', ')}`);
   }
-  if ((await call('main/getStatus')).power !== 'on') {
-    await setPower(true);
-    await Bun.sleep(1500);
-  }
+  await wake();
   return call('main/setInput', { input: id });
+}
+
+async function wake() {
+  if ((await call('main/getStatus')).power === 'on') return;
+  await setPower(true);
+  await Bun.sleep(1500);
+}
+
+export async function playMedia(id: string) {
+  await wake();
+  return renderer.playMedia(id);
 }
 
 export async function setSpeakers(speakers: { a?: boolean; b?: boolean }) {
@@ -226,7 +241,8 @@ export async function setSpeakers(speakers: { a?: boolean; b?: boolean }) {
 export type Transport = 'play' | 'pause' | 'stop' | 'next' | 'previous';
 
 export async function transport(action: Transport) {
-  const { source, tuner, repeat, shuffle } = await getState();
+  const { source, tuner, repeat, shuffle, media } = await getState();
+  if (media && (action === 'next' || action === 'previous')) return renderer.skipMedia(action === 'next' ? 1 : -1);
   if (source.kind === 'netusb') {
     // Beim letzten Titel bestätigt der Receiver „Weiter“, tut aber nichts. Dann von vorn beginnen.
     if (action === 'next' && repeat === 'off' && shuffle === 'off') {

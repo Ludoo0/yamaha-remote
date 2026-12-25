@@ -59,7 +59,7 @@ test('Ordner öffnen, blättern, abspielen und zurück', async () => {
 });
 
 test('MCP: Werkzeuge, Lautstärkeschutz, Ordner und Tuner', async () => {
-  expect((await client.listTools()).tools).toHaveLength(22);
+  expect((await client.listTools()).tools).toHaveLength(25);
   expect((await tool('yamaha_set_volume', { change: 4 })).data.volume).toBe(46);
   expect((await tool('yamaha_set_volume', { level: 120 })).error).toBe(true);
   expect((await tool('yamaha_set_volume', {})).error).toBe(true);

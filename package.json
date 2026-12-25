@@ -16,7 +16,7 @@
     "compile": "bun scripts/compile.ts",
     "mock": "bun tests/mock-receiver.ts",
     "typecheck": "tsc --noEmit",
-    "test": "bun test --parallel=2 tests"
+    "test": "bun test --parallel=3 tests"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^6.0.0",
