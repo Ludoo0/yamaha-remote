@@ -1,5 +1,5 @@
 import { isIP } from 'node:net';
-import { join, normalize } from 'node:path';
+import { join, posix } from 'node:path';
 import type { Server } from 'bun';
 import { Command, run } from './commands.ts';
 import { registry, withDevice, YamahaError } from './devices.ts';
@@ -111,7 +111,11 @@ async function handle(req: Request, url: URL, route: string): Promise<Response> 
 
 async function asset(pathname: string): Promise<Response> {
   let path: string;
-  try { path = normalize(decodeURIComponent(pathname)); } catch { return new Response(null, { status: 400 }); }
+  try {
+    path = posix.normalize(decodeURIComponent(pathname)); // das normale normalize() macht unter Windows Backslashes daraus
+  } catch {
+    return new Response(null, { status: 400 });
+  }
   const file = Bun.file(join(DIST, path === '/' ? 'index.html' : path));
   if (path.includes('..') || !(await file.exists())) return new Response('Nicht gefunden', { status: 404 });
   const cache = path.startsWith('/_astro/') ? 'public, max-age=31536000, immutable' : 'no-cache';
