@@ -1,0 +1,31 @@
+{
+  "name": "yamaha-remote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Self-hosted web remote and MCP server for Yamaha MusicCast receivers",
+  "license": "MIT",
+  "repository": "github:Ludoo0/yamaha-remote",
+  "type": "module",
+  "packageManager": "bun@1.4.5",
+  "scripts": {
+    "dev": "bun run --parallel dev:server dev:web",
+    "dev:server": "bun --watch server/index.ts",
+    "dev:web": "bun --bun astro dev",
+    "build": "bun --bun astro build",
+    "start": "bun server/index.ts",
+    "mock": "bun tests/mock-receiver.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test --parallel=2 tests"
+  },
+  "dependencies": {
+    "@fontsource-variable/archivo": "^6.0.0",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "astro": "^7.5.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/bun": "^1.5.0",
+    "typescript": "^7.1.2"
+  }
+}

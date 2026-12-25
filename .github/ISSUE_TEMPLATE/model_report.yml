@@ -1,0 +1,32 @@
+name: Model report
+description: Tell us whether your MusicCast device works
+title: "Model: "
+labels: [model]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Model
+      placeholder: e.g. RX-V6A
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Does it work?
+      options: [Everything I tried works, Partly, Not at all]
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What works, what doesn't?
+      placeholder: Discovery, volume, sources, browsing, radio, favourites …
+    validations:
+      required: true
+  - type: textarea
+    id: features
+    attributes:
+      label: Feature list (optional, very helpful)
+      description: "Output of `http://<receiver>/YamahaExtendedControl/v1/system/getFeatures`"
+      render: json

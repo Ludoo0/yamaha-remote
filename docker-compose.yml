@@ -1,0 +1,11 @@
+services:
+  yamaha-remote:
+    build: .
+    container_name: yamaha-remote
+    restart: unless-stopped
+    # Die Suche nach Receivern braucht Multicast, das kommt durch das normale Docker-Netz nicht durch.
+    network_mode: host
+    environment:
+      PORT: ${PORT:-4320}
+      YAMAHA_HOST: ${YAMAHA_HOST:-}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-}

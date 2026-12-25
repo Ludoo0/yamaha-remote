@@ -1,0 +1,158 @@
+---
+import '@fontsource-variable/archivo/wdth.css';
+import '../styles/app.css';
+---
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#d5d4d0" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1b1b1a" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Yamaha Remote</title>
+  </head>
+  <body data-state="loading">
+    <svg hidden>
+      <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v8M6.6 6.6a7.6 7.6 0 1 0 10.8 0" /></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z" class="solid" /></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke-width="3.4" /></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><path d="M7 7h10v10H7z" class="solid" /></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 6l9 6-9 6z" class="solid" /><path d="M18 6v12" /></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 6l-9 6 9 6z" class="solid" /><path d="M6 6v12" /></symbol>
+      <symbol id="i-shuffle" viewBox="0 0 24 24"><path d="M3 7h3.5c5 0 5.5 10 10.5 10h4M3 17h3.5c1.8 0 3-1.3 4-2.9M13.5 9.9c.9-1.6 2-2.9 3.5-2.9h4M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5" /></symbol>
+      <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M4 11V9.5A2.5 2.5 0 0 1 6.5 7H20M17 4l3 3-3 3M20 13v1.5a2.5 2.5 0 0 1-2.5 2.5H4M7 20l-3-3 3-3" /></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5zM16 9.5l5 5M21 9.5l-5 5" /></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 18.5v-13h6l2 2.5h9v10.5z" /></symbol>
+      <symbol id="i-track" viewBox="0 0 24 24"><path d="M9 17.5V5.5l10-2v12" /><circle cx="6.5" cy="17.5" r="2.5" /><circle cx="16.5" cy="15.5" r="2.5" /></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.500h5V7M6.5 7l.9 12.500h9.200L17.5 7M10.2 10.500v5.500M13.8 10.500v5.5" /></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" /></symbol>
+    </svg>
+
+    <header>
+      <select id="device" aria-label="Receiver" hidden></select>
+      <h1 id="name"><span id="room">Yamaha</span> <span id="model"></span></h1>
+      <button id="power" class="key" aria-pressed="false"><svg><use href="#i-power" /></svg><span id="powerLabel">Einschalten</span></button>
+    </header>
+
+    <p id="notice" role="alert" hidden></p>
+
+    <main>
+      <section class="front" aria-label="Wiedergabe">
+        <div class="display">
+          <div class="art"><img id="art" alt="" hidden /><svg id="noart"><use href="#i-track" /></svg></div>
+          <div class="info">
+            <p class="line"><span id="source"></span><span id="signal"></span></p>
+            <h2 id="title">Verbinde …</h2>
+            <p id="artist"></p>
+            <p id="album"></p>
+            <div class="time" id="time" hidden>
+              <span id="elapsed"></span>
+              <progress id="progress" max="1" value="0" aria-label="Fortschritt"></progress>
+              <span id="duration"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button id="shuffle" class="key small" aria-label="Zufallswiedergabe" aria-pressed="false"><svg><use href="#i-shuffle" /></svg></button>
+          <button id="previous" class="key" aria-label="Zurück"><svg><use href="#i-prev" /></svg></button>
+          <button id="play" class="key main" aria-label="Abspielen"><svg><use href="#i-play" /></svg></button>
+          <button id="next" class="key" aria-label="Weiter"><svg><use href="#i-next" /></svg></button>
+          <button id="repeat" class="key small" aria-label="Wiederholen: aus" aria-pressed="false"><svg><use href="#i-repeat" /></svg><b id="one" hidden>1</b></button>
+        </div>
+      </section>
+
+      <section class="volume" aria-label="Lautstärke">
+        <div id="knob" role="slider" tabindex="0" aria-label="Lautstärke" aria-valuemin="0" aria-valuemax="161" aria-valuenow="0">
+          <svg id="ticks" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
+          <div class="cap"><i></i></div>
+        </div>
+        <div class="level">
+          <button id="down" class="key" aria-label="Leiser">−</button>
+          <output id="level">–</output>
+          <button id="up" class="key" aria-label="Lauter">+</button>
+          <button id="mute" class="key" aria-label="Stumm" aria-pressed="false"><svg><use href="#i-mute" /></svg></button>
+        </div>
+      </section>
+
+      <section class="sources" aria-label="Quelle"><div id="sources"></div></section>
+
+      <section class="library" id="music" hidden>
+        <div class="tabs" id="tabs" role="tablist" aria-label="Musik">
+          <button role="tab" id="tab-library" aria-controls="library">Ordner</button>
+          <button role="tab" id="tab-tuner" aria-controls="tuner">Radio</button>
+          <button role="tab" id="tab-queue" aria-controls="queue">Warteschlange</button>
+          <button role="tab" id="tab-recent" aria-controls="recent">Zuletzt gespielt</button>
+        </div>
+      <div id="library" role="tabpanel" aria-labelledby="tab-library" hidden>
+        <div class="head">
+          <button id="back" class="key" aria-label="Eine Ebene zurück"><svg><use href="#i-back" /></svg></button>
+          <h2 id="menu">Musik</h2>
+          <span id="count"></span>
+        </div>
+        <ul id="list" class="rows"></ul>
+        <p id="empty" hidden>Dieser Ordner ist leer.</p>
+        <button id="more" class="key" hidden>Mehr laden</button>
+      </div>
+
+      <div id="tuner" role="tabpanel" aria-labelledby="tab-tuner" hidden>
+        <div class="tune">
+          <div class="group" id="bands">
+            <button class="key" data-band="fm">UKW</button>
+            <button class="key" data-band="dab">DAB</button>
+          </div>
+          <form id="freq">
+            <label for="mhz">Frequenz in MHz</label>
+            <input id="mhz" inputmode="decimal" autocomplete="off" placeholder="98,1" />
+            <button class="key">Einstellen</button>
+          </form>
+        </div>
+        <p class="hint">Mit den Tasten Zurück und Weiter suchst du den nächsten Sender.</p>
+        <h2>Gespeicherte Sender</h2>
+        <ul id="stations" class="rows"></ul>
+        <p class="hint" id="nostations" hidden>Noch kein Sender gespeichert.</p>
+        <button id="saveStation" class="key">Diesen Sender speichern</button>
+      </div>
+
+      <div id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <ul id="queueList" class="rows"></ul>
+        <p class="hint" id="noqueue" hidden>Die Warteschlange ist leer.</p>
+      </div>
+
+      <div id="recent" role="tabpanel" aria-labelledby="tab-recent" hidden>
+        <ul id="recentList" class="rows"></ul>
+        <p class="hint" id="norecent" hidden>Noch nichts gespielt.</p>
+      </div>
+      </section>
+
+      <aside>
+        <section>
+          <h2>Favoriten</h2>
+          <ul id="presets" class="rows"></ul>
+          <button id="save" class="key">Laufendes merken</button>
+        </section>
+        <section>
+          <h2>Sleep-Timer (Minuten)</h2>
+          <div class="group" id="sleep">
+            <button class="key" data-min="0">Aus</button>
+            <button class="key" data-min="30">30</button>
+            <button class="key" data-min="60">60</button>
+            <button class="key" data-min="90">90</button>
+            <button class="key" data-min="120">120</button>
+          </div>
+        </section>
+        <section id="speakerBox">
+          <h2>Lautsprecher</h2>
+          <div class="group" id="speakers">
+            <button class="key" data-sp="a">Paar A</button>
+            <button class="key" data-sp="b">Paar B</button>
+          </div>
+        </section>
+      </aside>
+    </main>
+    <script>import '../client/app.ts';</script>
+  </body>
+</html>
