@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { registry, withDevice } from './devices.ts';
+import { VERSION } from './version.ts';
 import * as yamaha from './yamaha.ts';
 
 /** Größter Lautstärkesprung nach oben pro Aufruf, damit eine KI niemanden vom Sofa bläst. */
@@ -25,7 +26,7 @@ const ACT = { ...SET, idempotentHint: false };
 
 function createServer(): McpServer {
   const s = new McpServer(
-    { name: 'yamaha-remote', version: '0.1.0' },
+    { name: 'yamaha-remote', version: VERSION },
     {
       instructions:
         'Controls a real Yamaha hi-fi receiver that people are listening to. Call yamaha_get_status first. ' +

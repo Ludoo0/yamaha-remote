@@ -45,31 +45,60 @@ Open a page, turn the knob, pick an album. No app, no account, no cloud: the ser
 
 ## Quick start
 
-You need a machine on the same network as the receiver, for example a Raspberry Pi or home server.
+### Download and run
 
-### Linux with Docker
+1. Get the file for your system from the [latest release](https://github.com/Ludoo0/yamaha-remote/releases/latest):
+
+   | System | File |
+   | --- | --- |
+   | Windows | `yamaha-remote-windows-x64.exe` |
+   | macOS, Apple Silicon | `yamaha-remote-macos-arm64.tar.gz` |
+   | macOS, Intel | `yamaha-remote-macos-x64.tar.gz` |
+   | Linux | `yamaha-remote-linux-x64.tar.gz` |
+   | Linux, ARM 64-bit (Raspberry Pi) | `yamaha-remote-linux-arm64.tar.gz` |
+
+2. Unpack it (not needed on Windows) and start it.
+3. Your browser opens with the remote. The window also shows the address for your phone.
+
+Nothing gets installed. The remote runs for as long as the window stays open.
+
+<details>
+<summary><b>Your system warns about the file?</b></summary>
+
+The files are not signed with a paid developer certificate, so Windows and macOS warn on first start. You can compare the file with `SHA256SUMS.txt` in the release.
+
+- **Windows:** *More info* → *Run anyway*. Allow access for private networks when the firewall asks, otherwise the receiver won't be found.
+- **macOS:** try to open it once, then *System Settings → Privacy & Security → Open Anyway*. Or in the terminal: `xattr -d com.apple.quarantine yamaha-remote`
+
+</details>
+
+Options: `--port 8080`, `--no-open` (don't open the browser), `--help`.
+
+### Docker (Linux)
+
+For a home server or Raspberry Pi that is always on:
+
+```sh
+docker run -d --name yamaha-remote --network host --restart unless-stopped ghcr.io/ludoo0/yamaha-remote:latest
+```
+
+Then open `http://<your-machine>:4320`. There is also a [docker-compose.yml](docker-compose.yml).
+
+On Windows and macOS, use the download instead: Docker Desktop usually blocks the network discovery.
+
+### From source
+
+With [Bun](https://bun.sh):
 
 ```sh
 git clone https://github.com/Ludoo0/yamaha-remote.git
 cd yamaha-remote
-docker compose up -d --build
-```
-
-Open `http://<your-machine>:4320`. That's it.
-
-### Windows, macOS or without Docker
-
-Docker Desktop usually blocks the network discovery, so run it directly with [Bun](https://bun.sh):
-
-```sh
-bun install
-bun run build
-bun run start
+bun install && bun run build && bun run start
 ```
 
 ## Configuration
 
-Everything is optional. Copy `.env.example` to `.env` to change something.
+Everything is optional. Set these as environment variables, or copy `.env.example` to `.env` next to the program.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -167,9 +196,18 @@ AI assistant ──MCP────┘
 | `server/devices.ts` | Discovery (SSDP) and choosing a receiver |
 | `server/yamaha.ts` | Client for the Yamaha Extended Control API |
 | `server/mcp.ts` | MCP tools |
-| `server/index.ts` | HTTP server, live status, access checks |
+| `server/app.ts` | HTTP server, live status, access checks |
+| `server/standalone.ts` | Start of the downloadable executable |
+| `scripts/` | Building and testing the executables |
 | `src/` | Interface (Astro and plain TypeScript) |
 | `tests/` | Tests and the simulated receiver |
+
+### Releasing
+
+1. Raise `version` in `package.json` and push.
+2. Publish a GitHub release with the matching tag, for example `v0.2.0`.
+
+The [release workflow](.github/workflows/release.yml) then builds the executables, starts each one on its own system as a test and attaches them to the release. It also publishes the Docker image for x64 and ARM to GHCR.
 
 Contributions are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md).
 

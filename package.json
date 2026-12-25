@@ -13,6 +13,7 @@
     "dev:web": "bun --bun astro dev",
     "build": "bun --bun astro build",
     "start": "bun server/index.ts",
+    "compile": "bun scripts/compile.ts",
     "mock": "bun tests/mock-receiver.ts",
     "typecheck": "tsc --noEmit",
     "test": "bun test --parallel=2 tests"

@@ -1,4 +1,5 @@
-FROM oven/bun:1.4.5-slim AS build
+# Immer auf der Architektur des Bau-Rechners bauen: Das Ergebnis ist reines JavaScript und läuft überall.
+FROM --platform=$BUILDPLATFORM oven/bun:1.4.5-slim AS build
 WORKDIR /app
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile
