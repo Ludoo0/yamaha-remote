@@ -11,7 +11,7 @@
 
 [![CI](https://github.com/Ludoo0/yamaha-remote/actions/workflows/ci.yml/badge.svg)](https://github.com/Ludoo0/yamaha-remote/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-a34e00)](LICENSE)
-![Bun](https://img.shields.io/badge/Bun-1.4-17150f)
+![Bun](https://img.shields.io/badge/Bun-1.5-17150f)
 ![Astro](https://img.shields.io/badge/Astro-7-17150f)
 
 [Features](#features) · [Quick start](#quick-start) · [MCP](#use-it-from-an-ai-assistant-mcp) · [Compatible models](#compatible-models) · [Security](#security) · [Development](#development)
