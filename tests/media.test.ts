@@ -102,6 +102,8 @@ test('Links: Radio, Playlist, Weiterleitung und verständliche Fehler', async ()
   expect((await command({ do: 'addLink', url: `${web.url}seite` })).error).toContain('direkter Link');
   expect((await command({ do: 'addLink', url: `${web.url}schleife` })).error).toContain('zu oft');
   expect((await command({ do: 'addLink', url: 'file:///etc/passwd' })).error).toContain('http');
+  for (const url of ['https://youtu.be/abc?si=x', 'https://music.youtube.com/watch?v=abc']) expect((await command({ do: 'addLink', url })).error).toContain('YouTube-Links gehen hier nicht');
+  expect((await command({ do: 'addLink', url: 'https://open.spotify.com/track/abc' })).error).toContain('Spotify Connect');
   const [radio, , song2] = (await list()).slice(before);
   await command({ do: 'playMedia', id: radio.id });
   expect(mock.dlna.type).toBe('200 audio/aac');

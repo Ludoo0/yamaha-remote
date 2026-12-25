@@ -20,7 +20,7 @@ function notice(message: string, sticky = false) {
   offline = sticky;
   text('notice', message);
   $('notice').hidden = !message;
-  if (message && !sticky) noticeTimer = setTimeout(() => notice(''), 6000);
+  if (message && !sticky) noticeTimer = setTimeout(() => notice(''), 9000);
 }
 
 /** Gewählter Receiver. Leer heißt: der Server nimmt den ersten gefundenen. */

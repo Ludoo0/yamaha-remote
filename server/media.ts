@@ -180,7 +180,20 @@ async function readStart(res: Response, limit = 64 * 1024): Promise<string> {
   return Buffer.concat(chunks).toString('utf8');
 }
 
+/** Dienste, bei denen hinter dem Link nur eine Webseite mit Player steckt. */
+const PLAYER_SITES: Record<string, string> = {
+  'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'youtube-nocookie.com': 'YouTube', 'spotify.com': 'Spotify', 'spotify.link': 'Spotify',
+};
+
+function rejectPlayerSites(link: string) {
+  if (!URL.canParse(link)) return;
+  const { hostname } = new URL(link);
+  const site = Object.entries(PLAYER_SITES).find(([domain]) => hostname === domain || hostname.endsWith(`.${domain}`))?.[1];
+  if (site) throw new YamahaError(`${site}-Links gehen hier nicht. Spiel das Lied in der ${site}-App ab und verbinde das Handy per ${site === 'Spotify' ? 'Spotify Connect, ' : ''}Bluetooth oder AirPlay mit der Anlage.`);
+}
+
 export async function addLink(link: string, title = ''): Promise<MediaItem> {
+  rejectPlayerSites(link.trim());
   const abort = new AbortController();
   const timer = setTimeout(() => abort.abort(), 10_000);
   try {
