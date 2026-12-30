@@ -6,7 +6,7 @@ const root: Dir = {
   items: [
     { name: 'Paper Harbour - Night Ferry', items: ['01 Paper Harbour - Casting Off', '02 Paper Harbour - Lighthouse Keeper', '03 Paper Harbour - Morning Fog'] },
     { name: 'Lena Voss - Low Tide', items: Array.from({ length: 53 }, (_, i) => track(i + 1)) },
-    { name: 'Leerer Ordner', items: [] },
+    { name: 'Empty Folder', items: [] },
   ],
 };
 
@@ -29,7 +29,8 @@ export function startMock(port = 0, id = 'MOCK1', room = 'Wohnzimmer', simple = 
       case 'main/getSignalInfo': return { audio: { error: 0, format: 'FLAC', fs: '44.1 kHz' } };
       case 'netusb/getAccountStatus': return { service_list: [{ id: 'napster', login_status: 'logged_out' }] };
       case 'netusb/getPlayInfo': return { input: s.input, playback: s.playback, repeat: s.repeat, shuffle: s.shuffle, play_time: 97, total_time: 258, artist: 'Paper Harbour', album: 'Night Ferry', track: s.track, albumart_url: '/art.jpg', attribute: 83886495 };
-      case 'tuner/getPlayInfo': return { band: s.band, fm: { freq: s.freq, tuned: true }, rds: { program_service: 'Bremen 2', radio_text_a: 'Klassik am Abend' }, dab: { service_label: 'Bremen Zwei', dls: '', ensemble_label: 'Radio Bremen' } };
+      case 'tuner/getPlayInfo': { const tuned = s.freq !== 108000; // auf 108 MHz sendet niemand
+        return { band: s.band, fm: { freq: s.freq, tuned }, rds: tuned ? { program_service: 'Bremen 2', radio_text_a: 'Klassik am Abend' } : {}, dab: { service_label: 'Bremen Zwei', dls: '', ensemble_label: 'Radio Bremen' } }; }
       case 'netusb/getPresetInfo': return { preset_info: Array.from({ length: 40 }, (_, i) => (s.presets[i] ? { input: 'usb', text: s.presets[i] } : { input: 'unknown', text: '' })) };
       case 'netusb/getRecentInfo': return { recent_info: [{ input: 'usb', text: s.track }, { input: 'net_radio', text: 'Radio Paradise' }, { input: 'usb', text: '' }] };
       case 'tuner/getPresetInfo':
@@ -128,7 +129,7 @@ export function startMock(port = 0, id = 'MOCK1', room = 'Wohnzimmer', simple = 
 
 if (import.meta.main) {
   const port = Number(process.env.MOCK_PORT ?? 4399);
-  startMock(port);
-  startMock(port + 1, 'MOCK2', 'Küche');
-  console.log(`Zwei Mock-Receiver: YAMAHA_HOST=localhost:${port},localhost:${port + 1}`);
+  startMock(port, 'MOCK1', 'Living Room');
+  startMock(port + 1, 'MOCK2', 'Kitchen');
+  console.log(`Two simulated receivers: YAMAHA_HOST=localhost:${port},localhost:${port + 1}`);
 }
