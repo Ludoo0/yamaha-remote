@@ -47,7 +47,7 @@ try {
   check('Receiver holt die Musik ab', (await send({ do: 'playMedia', id: song.id })).ok && mock.dlna.bytes > 50_000);
   check('löscht Musik wieder', (await send({ do: 'removeMedia', id: song.id })).ok);
   const again = once('--port', String(PORT), '--no-open');
-  check('zweiter Start erkennt das laufende Programm', again.exitCode === 0 && again.stdout.toString().includes('läuft schon'));
+  check('zweiter Start erkennt das laufende Programm', again.exitCode === 0 && again.stdout.toString().includes('already running'));
 } finally {
   app.kill();
   mock.server.stop(true);

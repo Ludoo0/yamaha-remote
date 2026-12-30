@@ -6,10 +6,10 @@ import { VERSION } from './version.ts';
 
 const HELP = `Yamaha Remote ${VERSION}
 
-  --port <zahl>   Port der Oberfläche (Standard 4320)
-  --no-open       Browser nicht automatisch öffnen
-  --version       Version anzeigen
-  --help          Diese Hilfe`;
+  --port <number>  Port of the web interface (default 4320)
+  --no-open        Don't open the browser
+  --version        Show the version
+  --help           Show this help`;
 
 function openBrowser(url: string) {
   const command =
@@ -21,7 +21,7 @@ function openBrowser(url: string) {
   try {
     Bun.spawn(command, { stdio: ['ignore', 'ignore', 'ignore'] }).unref();
   } catch {
-    console.log('Der Browser ließ sich nicht öffnen. Bitte die Adresse oben selbst aufrufen.');
+    console.log('Could not open the browser. Please open the address above yourself.');
   }
 }
 
@@ -36,7 +36,7 @@ function startOnFreePort(first: number) {
       return start(port);
     } catch (e) {
       if ((e as { code?: string }).code !== 'EADDRINUSE' || port >= first + 10) throw e;
-      console.log(`Port ${port} ist belegt, ich versuche ${port + 1}.`);
+      console.log(`Port ${port} is in use, trying ${port + 1}.`);
     }
   }
 }
@@ -54,11 +54,11 @@ async function main() {
   if (values.help) return console.log(HELP);
 
   const port = Number(values.port ?? process.env.PORT ?? 4320);
-  if (!Number.isInteger(port) || port < 1 || port > 65525) throw new Error('Der Port muss eine Zahl zwischen 1 und 65525 sein.');
+  if (!Number.isInteger(port) || port < 1 || port > 65525) throw new Error('The port must be a number between 1 and 65525.');
   const open = values['no-open'] ? () => {} : openBrowser;
 
   if (await alreadyRunning(port)) {
-    console.log(`Yamaha Remote läuft schon: http://localhost:${port}`);
+    console.log(`Yamaha Remote is already running: http://localhost:${port}`);
     return open(`http://localhost:${port}`);
   }
 
@@ -67,16 +67,16 @@ async function main() {
     .filter(([name]) => !/^(docker|br-|veth|vEthernet)/.test(name))
     .flatMap(([, list]) => list ?? [])
     .filter((a) => a.family === 'IPv4' && !a.internal);
-  for (const { address } of lan) console.log(`Am Handy im selben WLAN: http://${address}:${server.port}`);
-  console.log('Zum Beenden dieses Fenster schließen oder Strg+C drücken.');
+  for (const { address } of lan) console.log(`On your phone, same Wi-Fi: http://${address}:${server.port}`);
+  console.log('To quit, close this window or press Ctrl+C.');
   open(`http://localhost:${server.port}`);
 }
 
 try {
   await main();
 } catch (e) {
-  console.error(`Fehler: ${(e as Error).message}`);
+  console.error(`Error: ${(e as Error).message}`);
   // Per Doppelklick gestartet wäre das Fenster sonst weg, bevor man etwas lesen kann.
-  if (process.platform === 'win32' && process.stdin.isTTY) prompt('Zum Schließen die Eingabetaste drücken.');
+  if (process.platform === 'win32' && process.stdin.isTTY) prompt('Press Enter to close.');
   process.exit(1);
 }

@@ -1,10 +1,10 @@
 services:
   yamaha-remote:
     image: ghcr.io/ludoo0/yamaha-remote:latest
-    build: . # nur für "docker compose up --build" aus dem Quellcode
+    build: . # only for "docker compose up --build" from source
     container_name: yamaha-remote
     restart: unless-stopped
-    # Die Suche nach Receivern braucht Multicast, das kommt durch das normale Docker-Netz nicht durch.
+    # Discovery needs multicast, which doesn't get through the default Docker network.
     network_mode: host
     environment:
       PORT: ${PORT:-4320}

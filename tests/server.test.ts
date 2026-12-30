@@ -66,7 +66,8 @@ test('MCP: Werkzeuge, Lautstärkeschutz, Ordner und Tuner', async () => {
   expect(mock.state.volume).toBe(46);
   expect((await tool('yamaha_open_item', { index: 0, text: 'Paper Harbour - Night Ferry' })).data.total).toBe(3);
   expect((await tool('yamaha_get_queue')).data.items).toHaveLength(9);
-  expect((await tool('yamaha_tune_fm', { mhz: 88.3 })).data.tuner).toEqual({ band: 'fm', freqKhz: 88300 });
+  expect((await tool('yamaha_tune_fm', { mhz: 88.3 })).data.tuner).toEqual({ band: 'fm', freqKhz: 88300, noStation: false });
+  expect((await tool('yamaha_tune_fm', { mhz: 108 })).data).toMatchObject({ title: '108.00 MHz', tuner: { noStation: true } });
   expect((await tool('yamaha_browse')).text).toContain('USB');
   expect((await tool('yamaha_select_source', { source: 'kassette' })).error).toBe(true);
 });

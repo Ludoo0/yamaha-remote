@@ -5,6 +5,7 @@ import { Command, run } from './commands.ts';
 import { registry, withDevice, YamahaError } from './devices.ts';
 import { mcp } from './mcp.ts';
 import { addFile, listMedia, MAX_FILE_BYTES, serveMedia } from './media.ts';
+import { langOf, message, type Lang } from './messages.ts';
 import { setMediaPort } from './renderer.ts';
 import { VERSION } from './version.ts';
 import * as yamaha from './yamaha.ts';
@@ -31,34 +32,37 @@ function trusted(req: Request): boolean {
 
 // ---------- Live-Status: je Receiver ein Poll für alle offenen Browser ----------
 
-type Hub = { clients: Set<ReadableStreamDefaultController<string>>; timer?: Timer; last: string };
+/** `last` ist die letzte Nachricht, je nach Sprache des Browsers. */
+type Hub = { clients: Map<ReadableStreamDefaultController<string>, Lang>; timer?: Timer; last?: (lang: Lang) => string };
 const hubs = new Map<string, Hub>();
+
+const event = (data: object) => `data: ${JSON.stringify(data)}\n\n`;
 
 async function poll(id: string, hub: Hub) {
   clearTimeout(hub.timer);
-  const message = await registry.resolve(id).then((d) => withDevice(d, yamaha.getState)).then(
-    (state) => ({ state }),
-    (e: Error) => ({ error: e.message }),
+  const last = await registry.resolve(id).then((d) => withDevice(d, yamaha.getState)).then(
+    (state) => { const data = event({ state }); return () => data; },
+    (e: Error) => (lang: Lang) => event({ error: e instanceof YamahaError ? e.in(lang) : e.message }),
   );
-  hub.last = `data: ${JSON.stringify(message)}\n\n`;
-  for (const c of hub.clients) {
-    try { c.enqueue(hub.last); } catch { hub.clients.delete(c); }
+  hub.last = last;
+  for (const [c, lang] of hub.clients) {
+    try { c.enqueue(last(lang)); } catch { hub.clients.delete(c); }
   }
   clearTimeout(hub.timer);
   if (hub.clients.size) hub.timer = setTimeout(poll, POLL_MS, id, hub);
   else if (hubs.get(id) === hub) hubs.delete(id);
 }
 
-function events(req: Request, id: string, server: Server<undefined>) {
+function events(req: Request, id: string, lang: Lang, server: Server<undefined>) {
   server.timeout(req, 0);
-  const hub = hubs.get(id) ?? { clients: new Set(), last: '' };
+  const hub: Hub = hubs.get(id) ?? { clients: new Map() };
   hubs.set(id, hub);
   let self: ReadableStreamDefaultController<string>;
   const stream = new ReadableStream<string>({
     start(c) {
       self = c;
-      hub.clients.add(c);
-      if (hub.last && hub.clients.size > 1) c.enqueue(hub.last);
+      hub.clients.set(c, lang);
+      if (hub.last && hub.clients.size > 1) c.enqueue(hub.last(lang));
       void poll(id, hub);
     },
     cancel() { hub.clients.delete(self); },
@@ -72,11 +76,11 @@ function events(req: Request, id: string, server: Server<undefined>) {
 
 const fail = (error: string, status: number) => Response.json({ error }, { status });
 
-async function api(req: Request, url: URL, server: Server<undefined>): Promise<Response> {
+async function api(req: Request, url: URL, lang: Lang, server: Server<undefined>): Promise<Response> {
   const route = `${req.method} ${url.pathname}`;
   const id = url.searchParams.get('device') ?? '';
   try {
-    if (route === 'GET /api/events') return events(req, id, server);
+    if (route === 'GET /api/events') return events(req, id, lang, server);
     if (route === 'GET /api/devices') {
       return Response.json((await registry.list()).map(({ id, model, room }) => ({ id, model, room })));
     }
@@ -86,15 +90,15 @@ async function api(req: Request, url: URL, server: Server<undefined>): Promise<R
       const { title } = await addFile(url.searchParams.get('name') ?? '', req.body);
       return Response.json({ title });
     }
-    return await withDevice(await registry.resolve(id), () => handle(req, url, route));
+    return await withDevice(await registry.resolve(id), () => handle(req, url, route, lang));
   } catch (e) {
-    if (e instanceof YamahaError) return fail(e.message, 502);
+    if (e instanceof YamahaError) return fail(e.in(lang), 502);
     console.error(e);
-    return fail('Unerwarteter Fehler im Server.', 500);
+    return fail(message(lang, 'unexpected'), 500);
   }
 }
 
-async function handle(req: Request, url: URL, route: string): Promise<Response> {
+async function handle(req: Request, url: URL, route: string, lang: Lang): Promise<Response> {
   switch (route) {
     case 'GET /api/state': return Response.json(await yamaha.getState());
     case 'GET /api/art': return (await yamaha.getArt()) ?? new Response(null, { status: 404 });
@@ -105,7 +109,7 @@ async function handle(req: Request, url: URL, route: string): Promise<Response> 
     case 'GET /api/list': return Response.json(await yamaha.browse(Math.max(0, Number(url.searchParams.get('offset')) || 0)));
     case 'POST /api/command': {
       const command = Command.safeParse(await req.json().catch(() => null));
-      if (!command.success) return fail('Ungültiger Befehl.', 400);
+      if (!command.success) return fail(message(lang, 'badCommand'), 400);
       const result = await run(command.data);
       for (const [id, hub] of hubs) {
         clearTimeout(hub.timer);
@@ -113,11 +117,11 @@ async function handle(req: Request, url: URL, route: string): Promise<Response> 
       }
       return Response.json(command.data.do === 'open' || command.data.do === 'back' ? result : null);
     }
-    default: return fail('Nicht gefunden.', 404);
+    default: return fail(message(lang, 'notFound'), 404);
   }
 }
 
-async function asset(pathname: string): Promise<Response> {
+async function asset(pathname: string, lang: Lang): Promise<Response> {
   let path: string;
   try {
     path = posix.normalize(decodeURIComponent(pathname)); // das normale normalize() macht unter Windows Backslashes daraus
@@ -125,7 +129,7 @@ async function asset(pathname: string): Promise<Response> {
     return new Response(null, { status: 400 });
   }
   const file = Bun.file(join(DIST, path === '/' ? 'index.html' : path));
-  if (path.includes('..') || !(await file.exists())) return new Response('Nicht gefunden', { status: 404 });
+  if (path.includes('..') || !(await file.exists())) return new Response(message(lang, 'notFound'), { status: 404 });
   const cache = path.startsWith('/_astro/') ? 'public, max-age=31536000, immutable' : 'no-cache';
   return new Response(file, { headers: { 'cache-control': cache } });
 }
@@ -138,19 +142,20 @@ export function start(port: number) {
     async fetch(req, server) {
       const url = new URL(req.url);
       if (url.pathname === '/health') return new Response(HEALTH);
-      if (!trusted(req)) return fail('Zugriff nur aus dem Heimnetz. Eigene Domain in ALLOWED_HOSTS eintragen.', 403);
+      const lang = langOf(req, url);
+      if (!trusted(req)) return fail(message(lang, 'forbidden'), 403);
       if (url.pathname === '/mcp') return mcp.fetch(req);
       if (url.pathname.startsWith('/media/') && (req.method === 'GET' || req.method === 'HEAD')) {
         server.timeout(req, 0); // bei Pause ruht die Verbindung lange
         return serveMedia(req, url.pathname.slice('/media/'.length));
       }
-      if (url.pathname.startsWith('/api/')) return api(req, url, server);
-      return asset(url.pathname);
+      if (url.pathname.startsWith('/api/')) return api(req, url, lang, server);
+      return asset(url.pathname, lang);
     },
   });
   setMediaPort(server.port!);
-  console.log(`Yamaha Remote ${VERSION}: http://localhost:${server.port}  (MCP unter /mcp)`);
-  void registry.refresh().catch((e) => console.error('Suche nach Receivern fehlgeschlagen:', e));
+  console.log(`Yamaha Remote ${VERSION}: http://localhost:${server.port}  (MCP at /mcp)`);
+  void registry.refresh().catch((e) => console.error('Receiver discovery failed:', e));
   for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => process.exit(0));
   return server;
 }

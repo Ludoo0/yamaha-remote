@@ -1,12 +1,18 @@
+import { texts } from '../texts.ts';
 import type { Command } from '../../server/commands.ts';
 import type { DeviceInfo } from '../../server/devices.ts';
 import type { MediaItem } from '../../server/media.ts';
+import type { Lang } from '../../server/messages.ts';
 import type { Listing, Preset, State } from '../../server/yamaha.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const text = (id: string, value: string) => { const el = $(id); if (el.textContent !== value) el.textContent = value; };
 const press = (el: Element, on: boolean) => el.setAttribute('aria-pressed', String(on));
 const icon = (el: Element, name: string) => el.querySelector('use')!.setAttribute('href', `#i-${name}`);
+
+/** Die Sprache hat index.astro schon festgelegt, bevor die Seite sichtbar wurde. */
+const lang = document.documentElement.lang as Lang;
+const t = texts[lang];
 
 let state: State | null = null;
 
@@ -25,12 +31,14 @@ function notice(message: string, sticky = false) {
 
 /** Gewählter Receiver. Leer heißt: der Server nimmt den ersten gefundenen. */
 let device = localStorage.getItem('device') ?? '';
-const withDevice = (url: string) => (device ? `${url}${url.includes('?') ? '&' : '?'}device=${encodeURIComponent(device)}` : url);
+/** Der Server antwortet in der Sprache der Anfrage. */
+const withContext = (url: string) =>
+  `${url}${url.includes('?') ? '&' : '?'}${new URLSearchParams(device ? { lang, device } : { lang })}`;
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(withDevice(url), init).catch(() => { throw new Error('Der Server ist nicht erreichbar.'); });
+  const res = await fetch(withContext(url), init).catch(() => { throw new Error(t.serverUnreachable); });
   const data = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(data?.error ?? 'Das hat nicht geklappt.');
+  if (!res.ok) throw new Error(data?.error ?? t.failed);
   return data as T;
 }
 
@@ -43,13 +51,13 @@ async function send<T = null>(command: Command): Promise<T | undefined> {
 }
 
 function connect() {
-  const events = new EventSource(withDevice('/api/events'));
+  const events = new EventSource(withContext('/api/events'));
   events.onmessage = (e) => {
     const data = JSON.parse(e.data) as { state?: State; error?: string };
     if (data.error) {
       document.body.dataset.state = 'offline';
       notice(data.error, true);
-      if (!state) text('title', 'Keine Verbindung');
+      if (!state) text('title', t.noConnection);
       return;
     }
     if (offline) notice('');
@@ -57,7 +65,7 @@ function connect() {
   };
   events.onerror = () => {
     document.body.dataset.state = 'offline';
-    notice('Verbindung zum Server unterbrochen. Ich versuche es weiter.', true);
+    notice(t.connectionLost, true);
   };
 }
 
@@ -74,14 +82,14 @@ function render(s: State) {
   text('room', s.room || 'Yamaha');
   text('model', s.model);
   press($('power'), s.power);
-  text('powerLabel', s.power ? 'Ausschalten' : 'Einschalten');
+  text('powerLabel', s.power ? t.turnOff : t.turnOn);
   text('source', s.source.name);
   text('signal', s.power && s.playback === 'play' ? s.signal : '');
 
-  const idle = s.source.kind === 'none' ? s.source.name : 'Nichts ausgewählt';
-  text('title', s.power ? s.title || idle : 'Standby');
-  text('artist', s.power ? s.artist || (s.source.kind === 'none' ? 'Externer Eingang' : '') : 'Quelle wählen oder einschalten');
-  text('album', s.power ? s.album : '');
+  const idle = s.source.kind === 'none' ? s.source.name : t.nothingSelected;
+  text('title', s.power ? s.title || idle : t.standby);
+  text('artist', s.power ? s.artist || (s.source.kind === 'none' ? t.externalInput : '') : t.standbyHint);
+  text('album', s.power ? (s.tuner?.noStation ? t.noStation : s.album) : '');
   document.title = s.power && s.title ? `${s.title} · ${s.room || 'Yamaha'}` : 'Yamaha Remote';
 
   const art = $<HTMLImageElement>('art');
@@ -90,7 +98,7 @@ function render(s: State) {
 
   const playing = s.playback === 'play';
   icon($('play'), playing ? (s.can.pause ? 'pause' : 'stop') : 'play');
-  $('play').setAttribute('aria-label', playing ? (s.can.pause ? 'Pause' : 'Stopp') : 'Abspielen');
+  $('play').setAttribute('aria-label', playing ? (s.can.pause ? t.pause : t.stop) : t.play);
   const enable = (id: string, on: boolean) => { $<HTMLButtonElement>(id).disabled = !s.power || !on; };
   enable('play', s.source.kind === 'netusb');
   enable('previous', s.can.skip);
@@ -101,7 +109,7 @@ function render(s: State) {
   press($('shuffle'), s.shuffle !== 'off');
   press($('repeat'), s.repeat !== 'off');
   $('one').hidden = s.repeat !== 'one';
-  $('repeat').setAttribute('aria-label', `Wiederholen: ${{ off: 'aus', one: 'Titel', all: 'alle' }[s.repeat] ?? s.repeat}`);
+  $('repeat').setAttribute('aria-label', { one: t.repeatOne, all: t.repeatAll }[s.repeat] ?? t.repeatOff);
 
   press($('mute'), s.mute);
   if (!volumeBusy()) showVolume(s.volume);
@@ -188,7 +196,7 @@ function showVolume(value: number) {
   $('knob').setAttribute('aria-valuenow', String(Math.round(value)));
   $('knob').setAttribute('aria-valuemax', String(max()));
   text('level', String(Math.round(value)));
-  ticks.forEach((t, i) => t.classList.toggle('lit', i / 40 <= share + 0.001));
+  ticks.forEach((line, i) => line.classList.toggle('lit', i / 40 <= share + 0.001));
 }
 
 /** Zeigt den Wert sofort und schickt immer nur den neuesten, nie einen Stau alter Werte. */
@@ -254,7 +262,7 @@ function markPlaying() {
 function showList(l: Listing, append = false) {
   listing = append && listing ? { ...l, offset: 0, items: [...listing.items, ...l.items] } : l;
   text('menu', l.layer === 0 ? (state?.source.name ?? l.menu) : l.menu);
-  text('count', l.total ? `${l.total} ${l.total === 1 ? 'Eintrag' : 'Einträge'}` : '');
+  text('count', l.total ? t.items(l.total) : '');
   $('back').hidden = l.layer === 0;
   $('empty').hidden = l.total > 0;
   $('more').hidden = listing.items.length >= l.total;
@@ -373,13 +381,13 @@ function removeButton(title: string, remove: () => Promise<unknown>) {
   const reset = () => {
     armed = undefined;
     b.innerHTML = '<svg><use href="#i-trash" /></svg>';
-    b.setAttribute('aria-label', `${title} löschen`);
+    b.setAttribute('aria-label', t.remove(title));
   };
   reset();
   b.onclick = async () => {
     if (!armed) {
-      b.textContent = 'Löschen?';
-      b.setAttribute('aria-label', `${title} wirklich löschen?`);
+      b.textContent = t.removeSure;
+      b.setAttribute('aria-label', t.removeSureLabel(title));
       armed = setTimeout(reset, 4000);
       return;
     }
@@ -400,7 +408,7 @@ async function loadTab() {
     } else if (tab === 'media') {
       const items = await request<Pick<MediaItem, 'id' | 'title' | 'type'>[]>('/api/media');
       showRows('mediaList', 'nomedia', items.map(({ id, title, type }) => ({
-        title, note: type === 'link' ? 'Link' : '', current: id === state?.media,
+        title, note: type === 'link' ? t.link : '', current: id === state?.media,
         play: () => send({ do: 'playMedia', id }),
         remove: async () => { await send({ do: 'removeMedia', id }); await loadTab(); },
       })));
@@ -419,14 +427,14 @@ async function loadTab() {
 const uploadFile = (file: File, progress: (share: number) => void) => new Promise<void>((resolve, reject) => {
   const xhr = new XMLHttpRequest();
   xhr.upload.onprogress = (e) => { if (e.lengthComputable) progress(e.loaded / e.total); };
-  xhr.onerror = () => reject(new Error(`„${file.name}“ kam nicht an. Ist der Server noch erreichbar?`));
+  xhr.onerror = () => reject(new Error(t.uploadLost(file.name)));
   xhr.onload = () => {
     if (xhr.status === 200) return resolve();
     let message = '';
     try { message = JSON.parse(xhr.responseText).error; } catch {}
-    reject(new Error(message || (xhr.status === 413 ? 'Die Datei ist größer als 1 GB.' : 'Das Hochladen hat nicht geklappt.')));
+    reject(new Error(message || (xhr.status === 413 ? t.uploadTooBig : t.uploadFailed)));
   };
-  xhr.open('POST', `/api/media?name=${encodeURIComponent(file.name)}`);
+  xhr.open('POST', withContext(`/api/media?name=${encodeURIComponent(file.name)}`));
   xhr.send(file);
 });
 
@@ -439,14 +447,14 @@ async function upload(files: File[]) {
   const failed: string[] = [];
   bar.hidden = false;
   // Nach Namen sortiert, damit „01 …“, „02 …“ in der richtigen Reihenfolge landen.
-  files.sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true }));
+  files.sort((a, b) => a.name.localeCompare(b.name, lang, { numeric: true }));
   for (const [i, file] of files.entries()) {
     bar.value = 0;
-    text('dropText', `${file.name} (${i + 1} von ${files.length})`);
+    text('dropText', t.uploading(file.name, i + 1, files.length));
     try { await uploadFile(file, (share) => { bar.value = share; }); } catch (e) { failed.push((e as Error).message); }
     await loadTab();
   }
-  if (failed.length) notice(failed.length === 1 ? failed[0]! : `${failed.length} Dateien fehlen. ${failed[0]}`);
+  if (failed.length) notice(failed.length === 1 ? failed[0]! : t.uploadsFailed(failed.length, failed[0]!));
   bar.hidden = true;
   $('dropText').innerHTML = label;
   uploading = false;
@@ -490,7 +498,7 @@ $('saveStation').onclick = async () => { if ((await send({ do: 'saveStation' }))
 $('freq').onsubmit = (e) => {
   e.preventDefault();
   const mhz = Number($<HTMLInputElement>('mhz').value.trim().replace(',', '.'));
-  if (!(mhz >= 87.5 && mhz <= 108)) return notice('Bitte eine Frequenz zwischen 87,5 und 108 MHz eingeben.');
+  if (!(mhz >= 87.5 && mhz <= 108)) return notice(t.frequencyRange);
   void send({ do: 'frequency', khz: Math.round((mhz * 1000) / 50) * 50 });
 };
 
@@ -524,6 +532,16 @@ $('speakers').onclick = (e) => {
   if (key && state) void send({ do: 'speakers', [key]: !state.speakers[key] });
 };
 $('art').onload = () => { $('art').hidden = false; };
+
+// ---------- Sprache ----------
+
+for (const b of $('language').children as HTMLCollectionOf<HTMLElement>) press(b, b.lang === lang);
+$('language').onclick = (e) => {
+  const chosen = target(e)?.lang;
+  if (!chosen || chosen === lang) return;
+  localStorage.setItem('lang', chosen);
+  location.reload();
+};
 
 // ---------- Start ----------
 

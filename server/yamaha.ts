@@ -3,17 +3,9 @@
 import * as renderer from './renderer.ts';
 import { currentDevice, registry, YamahaError } from './devices.ts';
 
-const CODES: Record<number, string> = {
-  1: 'Der Receiver startet gerade noch.',
-  2: 'Der Receiver meldet einen internen Fehler.',
-  3: 'Der Receiver kennt diese Funktion nicht.',
-  4: 'Der Receiver lehnt diesen Wert ab.',
-  5: 'Das geht im aktuellen Zustand nicht (falsche Quelle oder Gerät im Standby).',
-  6: 'Zeitüberschreitung im Receiver.',
-};
+const CODES = { 1: 'starting', 2: 'internal', 3: 'unsupported', 4: 'rejected', 5: 'notNow', 6: 'timeout' } as const;
 
 const PAGE = 8; // mehr Listeneinträge liefert der Receiver pro Anfrage nicht
-const STALE = 'Die Liste hat sich inzwischen geändert. Bitte neu laden.';
 
 type Raw = Record<string, any>;
 type Params = Record<string, string | number | boolean>;
@@ -29,10 +21,11 @@ async function call(path: string, params: Params = {}): Promise<Raw> {
     data = (await res.json()) as Raw;
   } catch {
     void registry.refresh().catch(() => {}); // vielleicht hat er nur eine neue IP-Adresse bekommen
-    throw new YamahaError(`Der Receiver „${room}“ antwortet nicht. Ist er am Strom und im Netz?`);
+    throw new YamahaError('noAnswer', room);
   }
   if (data.response_code !== 0) {
-    throw new YamahaError(CODES[data.response_code] ?? `Der Receiver meldet Fehler ${data.response_code}.`);
+    const known = CODES[data.response_code as keyof typeof CODES];
+    throw known ? new YamahaError(known) : new YamahaError('code', data.response_code);
   }
   return data;
 }
@@ -65,7 +58,7 @@ export type State = {
   repeat: string;
   shuffle: string;
   can: { play: boolean; pause: boolean; skip: boolean; repeat: boolean; shuffle: boolean; browse: boolean };
-  tuner: { band: string; freqKhz: number } | null;
+  tuner: { band: string; freqKhz: number; noStation: boolean } | null;
   /** ID des laufenden Titels aus der eigenen Musik */
   media: string | null;
 };
@@ -172,7 +165,7 @@ export async function getState(): Promise<State> {
   } else if (source.kind === 'tuner') {
     const t = await call('tuner/getPlayInfo');
     const freqKhz = t[t.band]?.freq ?? 0;
-    state.tuner = { band: t.band, freqKhz };
+    state.tuner = { band: t.band, freqKhz, noStation: t.band !== 'dab' && !t.fm?.tuned };
     state.can.skip = true;
     if (t.band === 'dab') {
       state.title = t.dab.service_label || 'DAB';
@@ -181,7 +174,6 @@ export async function getState(): Promise<State> {
     } else {
       state.title = t.rds?.program_service?.trim() || `${(freqKhz / 1000).toFixed(2)} MHz`;
       state.artist = [t.rds?.radio_text_a, t.rds?.radio_text_b].filter(Boolean).join(' ').trim();
-      state.album = t.fm?.tuned ? '' : 'Kein Sender auf dieser Frequenz';
     }
   }
   return state;
@@ -209,14 +201,14 @@ export const setSleep = (sleep: number) => call('main/setSleep', { sleep });
 
 export async function setVolume(volume: number) {
   const { max_volume } = await call('main/getStatus');
-  if (volume < 0 || volume > max_volume) throw new YamahaError(`Lautstärke muss zwischen 0 und ${max_volume} liegen.`);
+  if (volume < 0 || volume > max_volume) throw new YamahaError('volumeRange', max_volume);
   return call('main/setVolume', { volume });
 }
 
 export async function setSource(id: string) {
   const { sources } = await getInfo();
   if (!sources.some((s) => s.id === id)) {
-    throw new YamahaError(`Unbekannte Quelle „${id}“. Verfügbar: ${sources.map((s) => s.id).join(', ')}`);
+    throw new YamahaError('unknownSource', id, sources.map((s) => s.id).join(', '));
   }
   await wake();
   return call('main/setInput', { input: id });
@@ -254,7 +246,7 @@ export async function transport(action: Transport) {
     return call('netusb/setPlayback', { playback: action });
   }
   if (tuner && (action === 'next' || action === 'previous')) return seek(action === 'next' ? 'up' : 'down');
-  throw new YamahaError(`Die Quelle ${source.name} lässt sich nicht fernsteuern.`);
+  throw new YamahaError('notControllable', source.name);
 }
 
 export const setRepeat = (mode: 'off' | 'one' | 'all') => call('netusb/setRepeat', { mode });
@@ -285,13 +277,13 @@ export const playPreset = (number: number) => call('netusb/recallPreset', { zone
 export async function savePreset() {
   const { preset_info } = await call('netusb/getPresetInfo');
   const free = preset_info.findIndex((p: Raw) => p.input === 'unknown');
-  if (free < 0) throw new YamahaError('Alle Favoritenplätze sind belegt.');
+  if (free < 0) throw new YamahaError('presetsFull');
   return call('netusb/storePreset', { num: free + 1 });
 }
 
 /** Löscht nur, wenn auf dem Platz noch der erwartete Eintrag liegt. */
 export async function clearPreset(number: number, title: string) {
-  if (!(await getPresets()).some((p) => p.number === number && p.title === title)) throw new YamahaError(STALE);
+  if (!(await getPresets()).some((p) => p.number === number && p.title === title)) throw new YamahaError('stale');
   return call('netusb/clearPreset', { num: number });
 }
 
@@ -309,27 +301,27 @@ export async function getStations(band: Band): Promise<Preset[]> {
     .map((p, i) => ({
       number: i + 1,
       source: p.band as string,
-      title: p.text?.trim() || (band === 'fm' ? `${(p.number / 1000).toFixed(2)} MHz` : `Sender ${i + 1}`),
+      title: p.text?.trim() || (band === 'fm' ? `${(p.number / 1000).toFixed(2)} MHz` : `DAB ${i + 1}`),
     }))
     .filter((p) => p.source === band);
 }
 
 export async function playStation(band: Band, number: number) {
-  if (!(await getStations(band)).some((p) => p.number === number)) throw new YamahaError(`Senderplatz ${number} ist leer.`);
+  if (!(await getStations(band)).some((p) => p.number === number)) throw new YamahaError('stationEmpty', number);
   return call('tuner/recallPreset', { zone: 'main', band: await presetBand(band), num: number });
 }
 
 /** Speichert den laufenden Sender auf dem ersten freien Platz seines Bandes. */
 export async function saveStation() {
-  if ((await call('main/getStatus')).input !== 'tuner') throw new YamahaError('Dafür muss das Radio laufen.');
+  if ((await call('main/getStatus')).input !== 'tuner') throw new YamahaError('radioOff');
   const { band } = await call('tuner/getPlayInfo');
   const free = (await stationRows(band)).findIndex((p) => p.band === 'unknown');
-  if (free < 0) throw new YamahaError('Alle Senderplätze sind belegt.');
+  if (free < 0) throw new YamahaError('stationsFull');
   return call('tuner/storePreset', { num: free + 1 });
 }
 
 export async function clearStation(band: Band, number: number, title: string) {
-  if (!(await getStations(band)).some((p) => p.number === number && p.title === title)) throw new YamahaError(STALE);
+  if (!(await getStations(band)).some((p) => p.number === number && p.title === title)) throw new YamahaError('stale');
   return call('tuner/clearPreset', { band: await presetBand(band), num: number });
 }
 
@@ -343,7 +335,7 @@ export async function getRecent(): Promise<Preset[]> {
 }
 
 export async function playRecent(number: number, title: string) {
-  if (!(await getRecent()).some((r) => r.number === number && r.title === title)) throw new YamahaError(STALE);
+  if (!(await getRecent()).some((r) => r.number === number && r.title === title)) throw new YamahaError('stale');
   return call('netusb/recallRecentItem', { zone: 'main', num: number });
 }
 
@@ -351,7 +343,7 @@ export async function playRecent(number: number, title: string) {
 export async function playQueueItem(index: number, text: string) {
   const start = Math.floor(index / PAGE) * PAGE;
   const page = await call('netusb/getPlayQueue', { index: start });
-  if (page.track_info[index - start]?.text !== text) throw new YamahaError(STALE);
+  if (page.track_info[index - start]?.text !== text) throw new YamahaError('stale');
   return call('netusb/managePlayQueue', { type: 'play', index, zone: 'main' });
 }
 
@@ -382,8 +374,8 @@ function locked<T>(fn: () => Promise<T>): Promise<T> {
 
 async function currentListSource(): Promise<string> {
   const { input, power } = await call('main/getStatus');
-  if (power !== 'on') throw new YamahaError('Der Receiver ist im Standby.');
-  if (!BROWSABLE.has(input)) throw new YamahaError('Durchsuchen geht nur bei USB, Server und Net Radio.');
+  if (power !== 'on') throw new YamahaError('standby');
+  if (!BROWSABLE.has(input)) throw new YamahaError('notBrowsable');
   return input;
 }
 
@@ -424,7 +416,7 @@ async function afterMove(input: string, before: Raw): Promise<Listing> {
       return readList(input, 0, 40);
     }
   }
-  throw new YamahaError('Der Ordner lädt zu lange. Bitte noch einmal versuchen.');
+  throw new YamahaError('folderSlow');
 }
 
 /** Öffnet einen Ordner oder spielt einen Titel. `text` schützt vor veralteten Listen. */
@@ -434,9 +426,9 @@ export const openItem = (index: number, text: string) =>
     const start = Math.floor(index / PAGE) * PAGE;
     const page = await listPage(input, start);
     const item = page.list_info[index - start];
-    if (item?.text !== text) throw new YamahaError(STALE);
+    if (item?.text !== text) throw new YamahaError('stale');
     const folder = (item.attribute & 2) !== 0;
-    if (!folder && !(item.attribute & 4)) throw new YamahaError(`„${text}“ lässt sich nicht abspielen.`);
+    if (!folder && !(item.attribute & 4)) throw new YamahaError('notPlayable', text);
     await call('netusb/setListControl', { list_id: 'main', type: folder ? 'select' : 'play', index, zone: 'main' });
     return folder ? afterMove(input, page) : null;
   });

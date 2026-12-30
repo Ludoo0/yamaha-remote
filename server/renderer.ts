@@ -25,7 +25,7 @@ async function controlUrl(device: Device): Promise<string> {
   const xml = await fetch(description, { signal: AbortSignal.timeout(5000) }).then((r) => (r.ok ? r.text() : ''), () => '');
   const service = xml.match(/<service>(?:(?!<\/service>)[\s\S])*?AVTransport:1[\s\S]*?<\/service>/)?.[0];
   const path = service?.match(/<controlURL>\s*([^<\s]+)/)?.[1];
-  if (!path) throw new YamahaError('Dieses Gerät nimmt keine eigene Musik an (kein DLNA).');
+  if (!path) throw new YamahaError('noDlna');
   const url = new URL(path, description);
   url.host = new URL(description).host; // nie an ein anderes Gerät schicken
   device.memo.renderer = { host: device.host, url: url.href };
@@ -46,7 +46,7 @@ async function action(name: string, args: Record<string, string> = {}): Promise<
   const text = (await res?.text().catch(() => '')) ?? '';
   if (!res?.ok) {
     const code = text.match(/<errorCode>(\d+)/)?.[1];
-    throw new YamahaError(code === '714' ? 'Dieses Format nimmt der Receiver nicht an.' : `Der Receiver spielt das nicht ab${code ? ` (DLNA-Fehler ${code})` : ''}.`);
+    throw code === '714' ? new YamahaError('dlnaFormat') : new YamahaError('dlnaError', code ?? '');
   }
   return text;
 }
@@ -119,7 +119,7 @@ export async function playMedia(id: string, ids?: string[]) {
   const device = currentDevice();
   const all = await listMedia();
   const item = all.find((m) => m.id === id);
-  if (!item) throw new YamahaError('Diesen Titel gibt es nicht mehr.');
+  if (!item) throw new YamahaError('mediaGone');
   const list = ids ?? all.map((m) => m.id);
   const s: Session = { ids: list, index: list.indexOf(id), base: await baseUrl(device), misses: 0 };
   end(device.id);
@@ -141,7 +141,7 @@ export async function skipMedia(step: 1 | -1) {
   if (!s) return;
   const all = await listMedia();
   const ids = s.ids.filter((id) => all.some((m) => m.id === id));
-  if (!ids.length) throw new YamahaError('Die Liste ist leer.');
+  if (!ids.length) throw new YamahaError('listEmpty');
   const at = ids.indexOf(s.ids[s.index]!);
   await playMedia(ids[(at + step + ids.length) % ids.length]!, ids);
 }

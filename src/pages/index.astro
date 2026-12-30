@@ -1,9 +1,10 @@
 ---
 import '@fontsource-variable/archivo/wdth.css';
 import '../styles/app.css';
+import { texts } from '../texts.ts';
 ---
 <!doctype html>
-<html lang="de">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -34,126 +35,126 @@ import '../styles/app.css';
     <header>
       <select id="device" aria-label="Receiver" hidden></select>
       <h1 id="name"><span id="room">Yamaha</span> <span id="model"></span></h1>
-      <button id="power" class="key" aria-pressed="false"><svg><use href="#i-power" /></svg><span id="powerLabel">Einschalten</span></button>
+      <button id="power" class="key" aria-pressed="false"><svg><use href="#i-power" /></svg><span id="powerLabel" data-t="turnOn"></span></button>
     </header>
 
     <p id="notice" role="alert" hidden></p>
 
     <main>
-      <section class="front" aria-label="Wiedergabe">
+      <section class="front" data-t-label="playback">
         <div class="display">
           <div class="art"><img id="art" alt="" hidden /><svg id="noart"><use href="#i-track" /></svg></div>
           <div class="info">
             <p class="line"><span id="source"></span><span id="signal"></span></p>
-            <h2 id="title">Verbinde …</h2>
+            <h2 id="title" data-t="connecting"></h2>
             <p id="artist"></p>
             <p id="album"></p>
             <div class="time" id="time" hidden>
               <span id="elapsed"></span>
-              <progress id="progress" max="1" value="0" aria-label="Fortschritt"></progress>
+              <progress id="progress" max="1" value="0" data-t-label="progress"></progress>
               <span id="duration"></span>
             </div>
           </div>
         </div>
 
         <div class="transport">
-          <button id="shuffle" class="key small" aria-label="Zufallswiedergabe" aria-pressed="false"><svg><use href="#i-shuffle" /></svg></button>
-          <button id="previous" class="key" aria-label="Zurück"><svg><use href="#i-prev" /></svg></button>
-          <button id="play" class="key main" aria-label="Abspielen"><svg><use href="#i-play" /></svg></button>
-          <button id="next" class="key" aria-label="Weiter"><svg><use href="#i-next" /></svg></button>
-          <button id="repeat" class="key small" aria-label="Wiederholen: aus" aria-pressed="false"><svg><use href="#i-repeat" /></svg><b id="one" hidden>1</b></button>
+          <button id="shuffle" class="key small" data-t-label="shuffle" aria-pressed="false"><svg><use href="#i-shuffle" /></svg></button>
+          <button id="previous" class="key" data-t-label="previous"><svg><use href="#i-prev" /></svg></button>
+          <button id="play" class="key main" data-t-label="play"><svg><use href="#i-play" /></svg></button>
+          <button id="next" class="key" data-t-label="next"><svg><use href="#i-next" /></svg></button>
+          <button id="repeat" class="key small" data-t-label="repeatOff" aria-pressed="false"><svg><use href="#i-repeat" /></svg><b id="one" hidden>1</b></button>
         </div>
       </section>
 
-      <section class="volume" aria-label="Lautstärke">
-        <div id="knob" role="slider" tabindex="0" aria-label="Lautstärke" aria-valuemin="0" aria-valuemax="161" aria-valuenow="0">
+      <section class="volume" data-t-label="volume">
+        <div id="knob" role="slider" tabindex="0" data-t-label="volume" aria-valuemin="0" aria-valuemax="161" aria-valuenow="0">
           <svg id="ticks" viewBox="-100 -100 200 200" aria-hidden="true"></svg>
           <div class="cap"><i></i></div>
         </div>
         <div class="level">
-          <button id="down" class="key" aria-label="Leiser">−</button>
+          <button id="down" class="key" data-t-label="quieter">−</button>
           <output id="level">–</output>
-          <button id="up" class="key" aria-label="Lauter">+</button>
-          <button id="mute" class="key" aria-label="Stumm" aria-pressed="false"><svg><use href="#i-mute" /></svg></button>
+          <button id="up" class="key" data-t-label="louder">+</button>
+          <button id="mute" class="key" data-t-label="mute" aria-pressed="false"><svg><use href="#i-mute" /></svg></button>
         </div>
       </section>
 
-      <section class="sources" aria-label="Quelle"><div id="sources"></div></section>
+      <section class="sources" data-t-label="source"><div id="sources"></div></section>
 
       <section class="library" id="music" hidden>
-        <div class="tabs" id="tabs" role="tablist" aria-label="Musik">
-          <button role="tab" id="tab-library" aria-controls="library">Ordner</button>
-          <button role="tab" id="tab-tuner" aria-controls="tuner">Radio</button>
-          <button role="tab" id="tab-queue" aria-controls="queue">Warteschlange</button>
-          <button role="tab" id="tab-media" aria-controls="media">Eigene Musik</button>
-          <button role="tab" id="tab-recent" aria-controls="recent">Zuletzt gespielt</button>
+        <div class="tabs" id="tabs" role="tablist" data-t-label="music">
+          <button role="tab" id="tab-library" aria-controls="library" data-t="browse"></button>
+          <button role="tab" id="tab-tuner" aria-controls="tuner" data-t="radio"></button>
+          <button role="tab" id="tab-queue" aria-controls="queue" data-t="queue"></button>
+          <button role="tab" id="tab-media" aria-controls="media" data-t="myMusic"></button>
+          <button role="tab" id="tab-recent" aria-controls="recent" data-t="recent"></button>
         </div>
       <div id="library" role="tabpanel" aria-labelledby="tab-library" hidden>
         <div class="head">
-          <button id="back" class="key" aria-label="Eine Ebene zurück"><svg><use href="#i-back" /></svg></button>
-          <h2 id="menu">Musik</h2>
+          <button id="back" class="key" data-t-label="back"><svg><use href="#i-back" /></svg></button>
+          <h2 id="menu" data-t="music"></h2>
           <span id="count"></span>
         </div>
         <ul id="list" class="rows"></ul>
-        <p id="empty" hidden>Dieser Ordner ist leer.</p>
-        <button id="more" class="key" hidden>Mehr laden</button>
+        <p id="empty" data-t="folderEmpty" hidden></p>
+        <button id="more" class="key" data-t="more" hidden></button>
       </div>
 
       <div id="tuner" role="tabpanel" aria-labelledby="tab-tuner" hidden>
         <div class="tune">
           <div class="group" id="bands">
-            <button class="key" data-band="fm">UKW</button>
-            <button class="key" data-band="dab">DAB</button>
+            <button class="key" data-band="fm" data-t="fm"></button>
+            <button class="key" data-band="dab" data-t="dab"></button>
           </div>
           <form id="freq" class="inline">
-            <label for="mhz">Frequenz in MHz</label>
-            <input id="mhz" inputmode="decimal" autocomplete="off" placeholder="98,1" />
-            <button class="key">Einstellen</button>
+            <label for="mhz" data-t="frequency"></label>
+            <input id="mhz" inputmode="decimal" autocomplete="off" data-t-placeholder="frequencyExample" />
+            <button class="key" data-t="tune"></button>
           </form>
         </div>
-        <p class="hint">Mit den Tasten Zurück und Weiter suchst du den nächsten Sender.</p>
-        <h2>Gespeicherte Sender</h2>
+        <p class="hint" data-t="seekHint"></p>
+        <h2 data-t="stations"></h2>
         <ul id="stations" class="rows"></ul>
-        <p class="hint" id="nostations" hidden>Noch kein Sender gespeichert.</p>
-        <button id="saveStation" class="key">Diesen Sender speichern</button>
+        <p class="hint" id="nostations" data-t="stationsEmpty" hidden></p>
+        <button id="saveStation" class="key" data-t="saveStation"></button>
       </div>
 
       <div id="queue" role="tabpanel" aria-labelledby="tab-queue" hidden>
         <ul id="queueList" class="rows"></ul>
-        <p class="hint" id="noqueue" hidden>Die Warteschlange ist leer.</p>
+        <p class="hint" id="noqueue" data-t="queueEmpty" hidden></p>
       </div>
 
       <div id="media" role="tabpanel" aria-labelledby="tab-media" hidden>
         <label id="drop" class="drop">
           <input id="files" type="file" multiple accept=".mp3,.flac,.m4a,.aac,.wav,.aif,.aiff,.dsf,.dff,.wma" />
-          <span id="dropText"><b>Dateien auswählen</b> oder hierher ziehen</span>
-          <progress id="upload" max="1" value="0" aria-label="Upload" hidden></progress>
+          <span id="dropText"><b data-t="chooseFiles"></b> <span data-t="dropFiles"></span></span>
+          <progress id="upload" max="1" value="0" data-t-label="upload" hidden></progress>
         </label>
         <form id="link" class="inline">
-          <label for="linkUrl">Link</label>
-          <input id="linkUrl" type="url" required autocomplete="off" placeholder="https://… .mp3 oder Radiostream" />
-          <button class="key">Hinzufügen</button>
+          <label for="linkUrl" data-t="link"></label>
+          <input id="linkUrl" type="url" required autocomplete="off" data-t-placeholder="linkExample" />
+          <button class="key" data-t="add"></button>
         </form>
         <ul id="mediaList" class="rows"></ul>
-        <p class="hint" id="nomedia" hidden>Noch nichts da. Lade Musik hoch oder füge einen Link hinzu, dann spielt die Anlage sie ab.</p>
+        <p class="hint" id="nomedia" data-t="myMusicEmpty" hidden></p>
       </div>
 
       <div id="recent" role="tabpanel" aria-labelledby="tab-recent" hidden>
         <ul id="recentList" class="rows"></ul>
-        <p class="hint" id="norecent" hidden>Noch nichts gespielt.</p>
+        <p class="hint" id="norecent" data-t="recentEmpty" hidden></p>
       </div>
       </section>
 
       <aside>
         <section>
-          <h2>Favoriten</h2>
+          <h2 data-t="favourites"></h2>
           <ul id="presets" class="rows"></ul>
-          <button id="save" class="key">Laufendes merken</button>
+          <button id="save" class="key" data-t="saveCurrent"></button>
         </section>
         <section>
-          <h2>Sleep-Timer (Minuten)</h2>
+          <h2 data-t="sleep"></h2>
           <div class="group" id="sleep">
-            <button class="key" data-min="0">Aus</button>
+            <button class="key" data-min="0" data-t="off"></button>
             <button class="key" data-min="30">30</button>
             <button class="key" data-min="60">60</button>
             <button class="key" data-min="90">90</button>
@@ -161,14 +162,31 @@ import '../styles/app.css';
           </div>
         </section>
         <section id="speakerBox">
-          <h2>Lautsprecher</h2>
+          <h2 data-t="speakers"></h2>
           <div class="group" id="speakers">
-            <button class="key" data-sp="a">Paar A</button>
-            <button class="key" data-sp="b">Paar B</button>
+            <button class="key" data-sp="a" data-t="pairA"></button>
+            <button class="key" data-sp="b" data-t="pairB"></button>
+          </div>
+        </section>
+        <section>
+          <h2 data-t="language"></h2>
+          <div class="group" id="language">
+            <button class="key" lang="en">English</button>
+            <button class="key" lang="de">Deutsch</button>
           </div>
         </section>
       </aside>
     </main>
+    {/* Läuft noch vor dem ersten Anzeigen, damit nie kurz die falsche Sprache zu sehen ist. */}
+    <script is:inline define:vars={{ texts }}>
+      const wanted = localStorage.getItem('lang') ?? navigator.language;
+      const lang = /^de\b/i.test(wanted) ? 'de' : 'en';
+      document.documentElement.lang = lang;
+      const t = texts[lang];
+      for (const el of document.querySelectorAll('[data-t]')) el.textContent = t[el.dataset.t];
+      for (const el of document.querySelectorAll('[data-t-label]')) el.setAttribute('aria-label', t[el.dataset.tLabel]);
+      for (const el of document.querySelectorAll('[data-t-placeholder]')) el.setAttribute('placeholder', t[el.dataset.tPlaceholder]);
+    </script>
     <script>import '../client/app.ts';</script>
   </body>
 </html>

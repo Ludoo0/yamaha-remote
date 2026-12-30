@@ -34,9 +34,7 @@ Open a page, turn the knob, pick an album. No app, no account, no cloud: the ser
 - **Sources, sleep timer, speaker pairs A/B, shuffle and repeat**
 - **MCP server** with 25 tools for AI assistants
 - **Light and dark,** modelled on the silver and black versions of the hardware, for desktop and phone
-
-> [!NOTE]
-> The interface is currently in German only. Translations are welcome.
+- **English and German.** The interface follows your browser, and you can switch at the bottom of the page.
 
 <div align="center">
 <img src="docs/screenshots/mobile-light.png" alt="Phone view, light" width="260">
@@ -123,7 +121,7 @@ Everything is optional. Set these as environment variables, or copy `.env.exampl
 
 ## Your own music
 
-Open the tab *Eigene Musik*, drop in files or paste a link, and click a title. The titles after it follow automatically. The receiver fetches the sound from this server, so the server has to keep running while it plays.
+Open the tab *My music*, drop in files or paste a link, and click a title. The titles after it follow automatically. The receiver fetches the sound from this server, so the server has to keep running while it plays.
 
 | | |
 | --- | --- |
@@ -221,9 +219,10 @@ AI assistant ──MCP────┘
 | `server/renderer.ts` | Playing them on the receiver (DLNA) |
 | `server/mcp.ts` | MCP tools |
 | `server/app.ts` | HTTP server, live status, access checks |
+| `server/messages.ts` | Error messages in all languages |
 | `server/standalone.ts` | Start of the downloadable executable |
 | `scripts/` | Building and testing the executables |
-| `src/` | Interface (Astro and plain TypeScript) |
+| `src/` | Interface (Astro and plain TypeScript), its texts are in `src/texts.ts` |
 | `tests/` | Tests and the simulated receiver |
 
 ### Releasing

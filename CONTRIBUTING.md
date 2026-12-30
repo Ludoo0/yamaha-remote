@@ -8,4 +8,6 @@ Thanks for helping! The most useful contributions right now are **model reports*
 
 Does your receiver answer differently than expected? Add that behaviour to `tests/mock-receiver.ts`, so it stays covered.
 
-Code comments and interface texts are in German; issues and pull requests are fine in English or German.
+Everything the user sees exists in English and German: interface texts in `src/texts.ts`, server messages in `server/messages.ts`. If one of them is missing, `bun run typecheck` fails. Console output and MCP are English only.
+
+Code comments are in German; issues and pull requests are fine in English or German.

@@ -3,8 +3,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { createSocket } from 'node:dgram';
 import { networkInterfaces } from 'node:os';
+import { message, type Args, type Key, type Lang } from './messages.ts';
 
-export class YamahaError extends Error {}
+/** `message` ist immer Englisch (für MCP und Konsole), `in` liefert die Sprache der Anfrage. */
+export class YamahaError<K extends Key = Key> extends Error {
+  readonly in: (lang: Lang) => string;
+  constructor(key: K, ...args: Args<K>) {
+    super(message('en', key, ...args));
+    this.in = (lang) => message(lang, key, ...args);
+  }
+}
 
 export type DeviceInfo = { id: string; model: string; room: string };
 /** `memo` und `lock` gehören yamaha.ts: Zwischenspeicher und Listensperre je Gerät. */
@@ -82,7 +90,7 @@ export function createRegistry(search: () => Promise<string[]>) {
         if (known) Object.assign(known, r);
         else {
           devices.set(r.id, { ...r, memo: {}, lock: Promise.resolve() });
-          console.log(`Receiver gefunden: ${r.room} (${r.model}) unter ${r.host}`);
+          console.log(`Receiver found: ${r.room} (${r.model}) at ${r.host}`);
         }
       }
     })().finally(() => { running = null; last = Date.now(); });
@@ -98,14 +106,14 @@ export function createRegistry(search: () => Promise<string[]>) {
   async function resolve(id?: string | null, strict = false): Promise<Device> {
     let all = await list();
     if (id && !devices.has(id)) { await refresh(); all = await list(); }
-    if (!all.length) throw new YamahaError('Kein Receiver im Netz gefunden. Ist er eingeschaltet und im selben Netz? Sonst YAMAHA_HOST setzen.');
+    if (!all.length) throw new YamahaError('noReceiver');
     if (id) {
       const device = devices.get(id);
-      if (!device) throw new YamahaError('Dieser Receiver ist nicht mehr im Netz.');
+      if (!device) throw new YamahaError('receiverGone');
       return device;
     }
     if (strict && all.length > 1) {
-      throw new YamahaError(`Several receivers found, pass "device": ${all.map((d) => `${d.id} (${d.room}, ${d.model})`).join('; ')}`);
+      throw new YamahaError('severalReceivers', all.map((d) => `${d.id} (${d.room}, ${d.model})`).join('; '));
     }
     return all[0]!;
   }
@@ -122,6 +130,6 @@ const active = new AsyncLocalStorage<Device>();
 export const withDevice = <T>(device: Device, fn: () => T): T => active.run(device, fn);
 export function currentDevice(): Device {
   const device = active.getStore();
-  if (!device) throw new Error('Aufruf ohne ausgewählten Receiver');
+  if (!device) throw new Error('Called without a selected receiver');
   return device;
 }

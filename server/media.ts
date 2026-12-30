@@ -74,9 +74,9 @@ let reserved = 0; // laufende Uploads zählen mit, sonst reißen mehrere gleichz
 export async function addFile(name: string, body: ReadableStream<Uint8Array> | null): Promise<MediaItem> {
   const ext = extensionOf(name);
   const mime = FORMATS[ext];
-  if (!mime) throw new YamahaError(`„${name}“ kann der Receiver nicht abspielen. Möglich sind ${EXTENSIONS.join(', ')}.`);
-  if (!body) throw new YamahaError('Die Datei ist leer.');
-  const item: MediaItem = { id: newId(), title: cleanTitle(name.slice(0, -ext.length - 1)) || 'Ohne Titel', type: 'file', mime, size: 0 };
+  if (!mime) throw new YamahaError('badFormat', name, EXTENSIONS.join(', '));
+  if (!body) throw new YamahaError('fileEmpty');
+  const item: MediaItem = { id: newId(), title: cleanTitle(name.slice(0, -ext.length - 1)) || cleanTitle(name), type: 'file', mime, size: 0 };
   await mkdir(DIR, { recursive: true });
   const part = `${pathOf(item)}.teil`;
   const writer = Bun.file(part).writer();
@@ -85,13 +85,13 @@ export async function addFile(name: string, body: ReadableStream<Uint8Array> | n
     for await (const chunk of body) {
       item.size += chunk.byteLength;
       reserved += chunk.byteLength;
-      if (item.size > MAX_FILE_BYTES) throw new YamahaError('Die Datei ist größer als 1 GB.');
-      if (used + reserved > MAX_TOTAL_BYTES) throw new YamahaError('Der Speicher für eigene Musik ist voll. Bitte erst etwas löschen.');
+      if (item.size > MAX_FILE_BYTES) throw new YamahaError('fileTooBig');
+      if (used + reserved > MAX_TOTAL_BYTES) throw new YamahaError('storageFull');
       writer.write(chunk);
       await writer.flush();
     }
     await writer.end();
-    if (!item.size) throw new YamahaError('Die Datei ist leer.');
+    if (!item.size) throw new YamahaError('fileEmpty');
     await rename(part, pathOf(item));
     return await add(item);
   } catch (e) {
@@ -106,7 +106,7 @@ export async function addFile(name: string, body: ReadableStream<Uint8Array> | n
 export async function removeMedia(id: string) {
   const all = await listMedia();
   const item = all.find((i) => i.id === id);
-  if (!item) throw new YamahaError('Dieser Eintrag ist schon gelöscht.');
+  if (!item) throw new YamahaError('mediaDeleted');
   all.splice(all.indexOf(item), 1);
   await save();
   if (item.type === 'file') await rm(pathOf(item), { force: true });
@@ -134,29 +134,29 @@ export function isBlocked(address: string): boolean {
 }
 
 async function checkAddress(url: URL) {
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new YamahaError('Der Link muss mit http:// oder https:// beginnen.');
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new YamahaError('linkScheme');
   if (process.env.ALLOW_LOCAL_LINKS === '1') return; // nur für Tests
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const found = isIP(host) ? [{ address: host }] : await lookup(host, { all: true }).catch(() => []);
-  if (!found.length) throw new YamahaError(`Die Adresse ${host} gibt es nicht.`);
-  if (found.some((a) => isBlocked(a.address))) throw new YamahaError('Links auf diesen Rechner selbst sind nicht erlaubt.');
+  if (!found.length) throw new YamahaError('linkUnknownHost', host);
+  if (found.some((a) => isBlocked(a.address))) throw new YamahaError('linkLocal');
 }
 
 /** Folgt Weiterleitungen selbst, damit jede Station geprüft wird. */
 async function open(link: string, headers: Record<string, string>, signal: AbortSignal): Promise<{ res: Response; url: URL }> {
-  if (!URL.canParse(link)) throw new YamahaError('Das ist kein gültiger Link.');
+  if (!URL.canParse(link)) throw new YamahaError('linkInvalid');
   let url = new URL(link);
   for (let hop = 0; hop < 6; hop++) {
     await checkAddress(url);
     const res = await fetch(url, { headers: { 'user-agent': 'yamaha-remote', ...headers }, redirect: 'manual', signal }).catch(() => {
-      throw new YamahaError(`${url.hostname} antwortet nicht.`);
+      throw new YamahaError('linkNoAnswer', url.hostname);
     });
     const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
     if (!next) return { res, url };
     await res.body?.cancel();
     url = new URL(next, url);
   }
-  throw new YamahaError('Der Link leitet zu oft weiter.');
+  throw new YamahaError('linkRedirects');
 }
 
 function audioType(res: Response, url: URL): string | null {
@@ -189,7 +189,7 @@ function rejectPlayerSites(link: string) {
   if (!URL.canParse(link)) return;
   const { hostname } = new URL(link);
   const site = Object.entries(PLAYER_SITES).find(([domain]) => hostname === domain || hostname.endsWith(`.${domain}`))?.[1];
-  if (site) throw new YamahaError(`${site}-Links gehen hier nicht. Spiel das Lied in der ${site}-App ab und verbinde das Handy per ${site === 'Spotify' ? 'Spotify Connect, ' : ''}Bluetooth oder AirPlay mit der Anlage.`);
+  if (site) throw new YamahaError('linkPlayer', site, site === 'Spotify' ? 'Spotify Connect, ' : '');
 }
 
 export async function addLink(link: string, title = ''): Promise<MediaItem> {
@@ -200,14 +200,14 @@ export async function addLink(link: string, title = ''): Promise<MediaItem> {
     let { res, url } = await open(link.trim(), {}, abort.signal);
     if (res.ok && isPlaylist(res, url)) {
       const text = await readStart(res);
-      if (text.includes('#EXT-X-')) throw new YamahaError('HLS-Streams (.m3u8) kann der Receiver nicht abspielen. Gibt es den Sender auch als MP3 oder AAC?');
+      if (text.includes('#EXT-X-')) throw new YamahaError('linkHls');
       const entry = text.match(/^\s*(?:File\d+=)?(https?:\/\/\S+)/im)?.[1];
-      if (!entry) throw new YamahaError('In dieser Playlist steht kein Link.');
+      if (!entry) throw new YamahaError('playlistEmpty');
       ({ res, url } = await open(entry, {}, abort.signal));
     }
-    if (!res.ok) throw new YamahaError(`${url.hostname} antwortet mit Fehler ${res.status}.`);
+    if (!res.ok) throw new YamahaError('linkStatus', url.hostname, res.status);
     const mime = audioType(res, url);
-    if (!mime) throw new YamahaError('Hinter dem Link steckt keine Musik, die der Receiver abspielen kann. Nötig ist ein direkter Link auf eine Audiodatei oder einen Radiostream.');
+    if (!mime) throw new YamahaError('linkNoAudio');
     const last = decodeURIComponent(url.pathname.split('/').pop() ?? '').replace(/\.[a-z0-9]{2,4}$/i, '');
     return await add({
       id: newId(), type: 'link', mime, size: 0, url: url.href,
